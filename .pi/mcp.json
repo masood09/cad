@@ -1,0 +1,16 @@
+{
+  "mcpServers": {
+    "github": {
+      "enabled": false
+    },
+    "homeassistant": {
+      "enabled": false
+    },
+    "grafana": {
+      "enabled": false
+    },
+    "homeassistant_admin": {
+      "enabled": false
+    }
+  }
+}

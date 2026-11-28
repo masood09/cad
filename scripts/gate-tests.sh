@@ -1,0 +1,359 @@
+#!/usr/bin/env bash
+# Throwaway verification of the Check Gate's decision paths. Creates temporary Parts under
+# parts/, runs the gate on each, prints the verdict and exit code, then removes them.
+set -u
+cd "$(dirname "$0")/.."   # run from the repo root: parts/ and build/ live there
+
+pass=0; fail=0
+report() { # name expected_exit
+  local name="$1" expected="$2" verdict
+  verdict=$(jq -r .gate "build/$name/report.json" 2>/dev/null || echo "NO-REPORT")
+  if [ "$code" = "$expected" ] && [ "$verdict" = "$3" ]; then
+    printf 'ok    %-16s gate=%-12s exit=%s\n' "$name" "$verdict" "$code"; pass=$((pass+1))
+  else
+    printf 'WRONG %-16s gate=%-12s exit=%s (expected exit=%s gate=%s)\n' "$name" "$verdict" "$code" "$expected" "$3"; fail=$((fail+1))
+  fi
+  jq -r '.checks[] | "         \(.name): \(.status)"' "build/$name/report.json" 2>/dev/null
+}
+
+# --- 1. thin walls: a closed box with 0.5 mm walls -------------------------------------
+mkdir -p parts/t-thin-wall
+cat > parts/t-thin-wall/part.py <<'EOF'
+from build123d import Box, Pos
+
+def model(dimensions):
+    outer = Box(40, 40, 20)
+    cavity = Pos(0, 0, 0.5) * Box(39, 39, 19)
+    return outer - cavity
+EOF
+cat > parts/t-thin-wall/spec.toml <<'EOF'
+slug = "t-thin-wall"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+depth = 40.0
+height = 20.0
+EOF
+just check t-thin-wall >/tmp/t1.log 2>&1; code=$?
+report t-thin-wall 1 FAIL
+jq -r '.checks[] | select(.name=="minimum-wall") | "         thinnest wall between: \(.detail.thinnest_wall_between_mm)"' build/t-thin-wall/report.json 2>/dev/null
+
+# --- 2. dimension mismatch -------------------------------------------------------------
+mkdir -p parts/t-dim-mismatch
+cat > parts/t-dim-mismatch/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(45, dimensions["depth"], dimensions["height"])  # width ignored: 45, not 40
+EOF
+cat > parts/t-dim-mismatch/spec.toml <<'EOF'
+slug = "t-dim-mismatch"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+depth = 12.0
+height = 20.0
+EOF
+just check t-dim-mismatch >/tmp/t2.log 2>&1; code=$?
+report t-dim-mismatch 1 FAIL
+
+# --- 2b. a shell thick enough to pass --------------------------------------------------
+mkdir -p parts/t-shell-ok
+cat > parts/t-shell-ok/part.py <<'EOF'
+from build123d import Box, Pos
+
+def model(dimensions):
+    outer = Box(40, 40, 20)
+    cavity = Pos(0, 0, 1.0) * Box(36, 36, 18)  # 2 mm walls
+    return outer - cavity
+EOF
+cat > parts/t-shell-ok/spec.toml <<'EOF'
+slug = "t-shell-ok"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+depth = 40.0
+height = 20.0
+EOF
+just check t-shell-ok >/tmp/t2b.log 2>&1; code=$?
+report t-shell-ok 0 PASS
+
+# --- 2c. a bore diameter: declared, unmeasurable, but not a blocker --------------------
+mkdir -p parts/t-bore-declared
+cat > parts/t-bore-declared/part.py <<'EOF'
+from build123d import Box, Pos, Cylinder
+
+def model(dimensions):
+    body = Box(40, 12, 20)
+    bore = Cylinder(dimensions["bore_diameter"] / 2.0, 60)
+    return body - bore
+EOF
+cat > parts/t-bore-declared/spec.toml <<'EOF'
+slug = "t-bore-declared"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+depth = 12.0
+height = 20.0
+bore_diameter = 8.0
+EOF
+just check t-bore-declared >/tmp/t2c.log 2>&1; code=$?
+report t-bore-declared 0 PASS
+
+# --- 2d. a Part script that raises mid-build -------------------------------------------
+mkdir -p parts/t-broken-build
+cat > parts/t-broken-build/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(dimensions["width"], undefined_name, 10)
+EOF
+cat > parts/t-broken-build/spec.toml <<'EOF'
+slug = "t-broken-build"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+EOF
+just check t-broken-build >/tmp/t2d.log 2>&1; code=$?
+report t-broken-build 1 FAIL
+
+# --- 3. does not fit the Build Envelope ------------------------------------------------
+mkdir -p parts/t-oversize
+cat > parts/t-oversize/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(300, 10, 10)
+EOF
+cat > parts/t-oversize/spec.toml <<'EOF'
+slug = "t-oversize"
+[orientation]
+name = "upright"
+[dimensions]
+EOF
+just check t-oversize >/tmp/t3.log 2>&1; code=$?
+report t-oversize 1 FAIL
+
+# --- 4. Interface: export from one Part, import into another ---------------------------
+mkdir -p parts/t-interface-source parts/t-interface-user
+cat > parts/t-interface-source/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(30, 30, dimensions["plate_thickness"])
+EOF
+cat > parts/t-interface-source/spec.toml <<'EOF'
+slug = "t-interface-source"
+[orientation]
+name = "upright"
+[dimensions]
+plate_thickness = 6.0
+[interface]
+plate_thickness = 6.0
+EOF
+cat > parts/t-interface-user/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(40, 12, dimensions["plate_thickness"] * 3)
+EOF
+cat > parts/t-interface-user/spec.toml <<'EOF'
+slug = "t-interface-user"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+depth = 12.0
+[[import]]
+slug = "t-interface-source"
+interface = "plate_thickness"
+as = "plate_thickness"
+EOF
+just check t-interface-user >/tmp/t4.log 2>&1; code=$?
+report t-interface-user 0 PASS
+echo "         imported dimension source: $(jq -r '.spec.dimensions[] | select(.name=="plate_thickness") | .source' build/t-interface-user/report.json)"
+
+# --- 5. Interface cycle ---------------------------------------------------------------
+cat > parts/t-interface-source/spec.toml <<'EOF'
+slug = "t-interface-source"
+[orientation]
+name = "upright"
+[dimensions]
+plate_thickness = 6.0
+[interface]
+plate_thickness = 6.0
+[[import]]
+slug = "t-interface-user"
+interface = "plate_thickness"
+EOF
+just check t-interface-source >/tmp/t5.log 2>&1; code=$?
+if [ "$code" = 1 ] && grep -q "Interface cycle" /tmp/t5.log; then
+  echo 'ok    t-cycle          SpecError raised for a one-way rule'; pass=$((pass+1))
+else
+  echo 'WRONG t-cycle          exit='"$code"; sed -n '1,6p' /tmp/t5.log; fail=$((fail+1))
+fi
+cat > parts/t-interface-source/spec.toml <<'EOF'
+slug = "t-interface-source"
+[orientation]
+name = "upright"
+[dimensions]
+plate_thickness = 6.0
+[interface]
+plate_thickness = 6.0
+EOF
+# importing an Interface that is not exported
+cat >> parts/t-interface-user/spec.toml <<'EOF'
+EOF
+sed -i 's/interface = "plate_thickness"/interface = "not_exported"/' parts/t-interface-user/spec.toml
+just check t-interface-user >/tmp/t6.log 2>&1; code=$?
+if [ "$code" = 1 ] && grep -q "is not exported by" /tmp/t6.log; then
+  echo 'ok    t-missing-interface  rejected with the export list'; pass=$((pass+1))
+else
+  echo 'WRONG t-missing-interface exit='"$code"; sed -n '1,6p' /tmp/t6.log; fail=$((fail+1))
+fi
+
+# --- 6. Part script that raises -------------------------------------------------------
+mkdir -p parts/t-broken
+cat > parts/t-broken/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(dimensions["width"], dimensions["nope"], 10)
+EOF
+cat > parts/t-broken/spec.toml <<'EOF'
+slug = "t-broken"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+EOF
+just check t-broken >/tmp/t7.log 2>&1; code=$?
+report t-broken 1 FAIL
+
+# --- 7. Spec declares nothing measurable -> gate cannot decide ------------------------
+mkdir -p parts/t-unmeasurable
+cat > parts/t-unmeasurable/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(40, 12, 20)
+EOF
+cat > parts/t-unmeasurable/spec.toml <<'EOF'
+slug = "t-unmeasurable"
+[orientation]
+name = "upright"
+[dimensions]
+bore_diameter = 8.0
+fillet_radius = 3.0
+EOF
+just check t-unmeasurable >/tmp/t8.log 2>&1; code=$?
+report t-unmeasurable 2 INCONCLUSIVE
+
+# --- 8. Print Orientation actually changes the measured box ---------------------------
+mkdir -p parts/t-orientation
+cat > parts/t-orientation/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(100, 10, 20)  # long along X
+EOF
+cat > parts/t-orientation/spec.toml <<'EOF'
+slug = "t-orientation"
+[orientation]
+name = "on-left-side"   # 90 deg about Y: the long axis stands up, so Z becomes 100
+[dimensions]
+width = 20.0
+depth = 10.0
+height = 100.0
+EOF
+just check t-orientation >/tmp/t9.log 2>&1; code=$?
+report t-orientation 0 PASS
+echo "         measured size with Print Orientation: $(jq -r '.measured.size_mm | @csv' build/t-orientation/report.json)"
+
+# --- 9. Print File refused when the gate failed ---------------------------------------
+just print-file t-thin-wall >/tmp/t10.log 2>&1; code=$?
+if [ "$code" = 1 ] && grep -q "refusing to emit a Print File" /tmp/t10.log; then
+  echo 'ok    t-printfile-refusal  gate failure blocks the Print File'; pass=$((pass+1))
+else
+  echo 'WRONG t-printfile-refusal exit='"$code"; sed -n '1,8p' /tmp/t10.log; fail=$((fail+1))
+fi
+
+# --- 10. Frozen Spec is detected from Print Log ---------------------------------------
+echo '2026-01-01 | rev 1 | PLA | upright | broke at the wall | thicken the wall' >> parts/t-orientation/print-log.md
+just check t-orientation >/tmp/t11.log 2>&1; code=$?
+frozen=$(jq -r .spec.frozen build/t-orientation/report.json)
+if [ "$frozen" = "true" ]; then
+  echo 'ok    t-frozen         Print Log entry makes the Spec Frozen'; pass=$((pass+1))
+else
+  echo 'WRONG t-frozen         frozen='"$frozen"; fail=$((fail+1))
+fi
+
+# --- 11. gate overrides may tighten only (a loosened number is ignored, loudly) -------
+mkdir -p parts/t-loosen
+cat > parts/t-loosen/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(41.0, 12, 20)  # 1 mm off the requested width
+EOF
+cat > parts/t-loosen/spec.toml <<'EOF'
+slug = "t-loosen"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+depth = 12.0
+height = 20.0
+[gate]
+spec_tolerance_mm = 5.0
+EOF
+just check t-loosen >/tmp/t12.log 2>&1; code=$?
+if jq -e '.warnings[] | select(test("only tighten"))' build/t-loosen/report.json >/dev/null 2>&1 \
+   && [ "$code" = 1 ]; then
+  echo 'ok    t-loosen         loosening ignored and said so; gate still failed the 1mm error'; pass=$((pass+1))
+else
+  echo 'WRONG t-loosen exit='"$code"; tail -12 /tmp/t12.log; fail=$((fail+1))
+fi
+
+# --- 11b. unknown slug and bad slug ---------------------------------------------------
+just check no-such-part >/tmp/t14.log 2>&1; code=$?
+if [ "$code" = 3 ]; then
+  echo 'ok    t-unknown-slug     exit 3: nothing to do'; pass=$((pass+1))
+else
+  echo 'WRONG t-unknown-slug exit='"$code"; fail=$((fail+1))
+fi
+just check Bad_Slug >/tmp/t15.log 2>&1; code=$?
+if [ "$code" != 0 ]; then
+  echo 'ok    t-bad-slug         rejected (exit '"$code"')'; pass=$((pass+1))
+else
+  echo 'WRONG t-bad-slug accepted a non-kebab slug'; fail=$((fail+1))
+fi
+
+# --- 11c. interop STL ---------------------------------------------------------------
+just stl demo-plate >/tmp/t16.log 2>&1; code=$?
+if [ "$code" = 0 ] && [ -f build/demo-plate/demo-plate.stl ]; then
+  echo 'ok    t-stl              interop mesh written'; pass=$((pass+1))
+else
+  echo 'WRONG t-stl exit='"$code"; tail -6 /tmp/t16.log; fail=$((fail+1))
+fi
+
+# --- 12. 3MF Print File round-trip ----------------------------------------------------
+just print-file demo-plate >/tmp/t13.log 2>&1; code=$?
+if [ "$code" = 0 ]; then
+  echo 'ok    t-3mf            Print File written and self-checked'; pass=$((pass+1))
+else
+  echo 'WRONG t-3mf exit='"$code"; tail -8 /tmp/t13.log; fail=$((fail+1))
+fi
+
+rm -rf parts/t-thin-wall parts/t-dim-mismatch parts/t-oversize parts/t-interface-source parts/t-interface-user parts/t-broken parts/t-broken-build parts/t-unmeasurable parts/t-orientation parts/t-loosen parts/t-shell-ok parts/t-bore-declared
+rm -rf build/t-thin-wall build/t-dim-mismatch build/t-oversize build/t-interface-source build/t-interface-user build/t-broken build/t-broken-build build/t-unmeasurable build/t-orientation build/t-loosen build/t-shell-ok build/t-bore-declared
+rm -f build/demo-plate/demo-plate.stl
+
+echo
+echo "gate decision tests: $pass ok, $fail wrong"
+[ "$fail" = 0 ]

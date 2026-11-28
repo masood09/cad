@@ -1,0 +1,31 @@
+# Spec — demo-plate. The requested numbers. A Model may write this file, may propose changes to
+# it, and may not apply them once it carries Print Log evidence.
+
+slug = "demo-plate"
+
+[orientation]
+# Print Orientation: which way the Part sits on the build plate. The gate measures the
+# bounding box and Minimum Wall after this rotation; +Z is the plate normal.
+name = "upright"   # upright | on-back | on-front | on-left-side | on-right-side | flat-rotated | custom
+# rotation_deg = [0, 0, 0]   # required only for name = "custom"
+
+[dimensions]
+# width -> X, depth -> Y, height -> Z. Keep every Dimension the geometry actually uses.
+width = 40.0
+depth = 12.0
+height = 20.0
+
+# Export numbers so another Part may import them as an Interface (one-way, no cycles):
+# [interface]
+# bore_diameter = 8.0
+
+# Import an Interface from another Slug:
+# [[import]]
+# slug = "other-part"
+# interface = "bore_diameter"
+# as = "bore_diameter"
+
+# Tighten the gate for this Part only. Looser values are rejected:
+# [gate]
+# spec_tolerance_mm = 0.1
+# minimum_wall_mm = 1.6

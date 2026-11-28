@@ -1,0 +1,34 @@
+# Cad — the Part loop. `just` with no arguments lists these recipes.
+#
+# `just check <slug>` is the gate: exit 0 means Print-ready, and nothing else means it.
+# `just print-file <slug>` is the only path to a Print File, and it is a human command.
+
+default:
+    @just --list --unsorted
+
+sync: ## build or refresh .venv from uv.lock (first run downloads the OCP kernel wheel)
+    uv sync
+
+new slug: ## scaffold parts/<slug>/: brief.md, spec.toml, part.py, print-log.md
+    uv run cadgate new {{slug}}
+
+check slug: ## Regenerate + Check Gate + Named Views + Report (exit 0 = Print-ready)
+    uv run cadgate check {{slug}}
+
+check-all: ## the Check Gate across every Part in parts/
+    uv run cadgate check --all
+
+print-file slug: ## emit build/<slug>/<slug>.3mf — the Print File. Humans only.
+    uv run cadgate print-file {{slug}}
+
+print-file-force slug: ## the above, accepting a gate that did not pass. You are the human deciding.
+    uv run cadgate print-file {{slug}} --force
+
+stl slug: ## opt-in interop mesh. The Print File is the 3MF, not this.
+    uv run cadgate stl {{slug}}
+
+probe: ## print what this build123d version actually exposes (run this first)
+    uv run cadgate probe
+
+clean slug: ## delete build/<slug>/ — Derived Artifacts are disposable, Regenerate instead of editing
+    rm -rf build/{{slug}}

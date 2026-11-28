@@ -1,0 +1,11 @@
+# Derived Artifacts: regenerable, disposable, never hand-edited.
+build/
+
+# The Python environment. uv.lock is the pin; .venv is disposable.
+.venv/
+__pycache__/
+*.egg-info/
+
+# direnv / nix
+.direnv/
+result
