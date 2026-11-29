@@ -472,6 +472,66 @@ else
   echo 'WRONG t-3mf exit='"$code"; tail -8 /tmp/t13.log; fail=$((fail+1))
 fi
 
+# --- 13. Preview: every check writes a GLB from the shape the gate measured ------------
+mkdir -p parts/t-preview
+cat > parts/t-preview/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(dimensions["width"], dimensions["depth"], dimensions["height"])
+EOF
+cat > parts/t-preview/spec.toml <<'EOF'
+slug = "t-preview"
+[orientation]
+name = "upright"
+[dimensions]
+width = 30.0
+depth = 20.0
+height = 10.0
+EOF
+just check t-preview >/tmp/t21.log 2>&1; code=$?
+glb=build/t-preview/t-preview.glb
+if [ "$code" = 0 ] && [ "$(head -c 4 "$glb" 2>/dev/null)" = "glTF" ] \
+   && jq -e --arg p "$PWD/$glb" '.artifacts.preview == $p' build/t-preview/report.json >/dev/null 2>&1; then
+  echo 'ok    t-preview          binary glTF Preview written and listed in the Report'; pass=$((pass+1))
+else
+  echo 'WRONG t-preview exit='"$code"; jq -c .artifacts build/t-preview/report.json; tail -6 /tmp/t21.log; fail=$((fail+1))
+fi
+
+# --- 13b. a Part whose script now fails leaves no Preview at all, not the stale one ------
+cat > parts/t-preview/part.py <<'EOF'
+def model(dimensions):
+    raise RuntimeError("this Part no longer builds")
+EOF
+just check t-preview >/tmp/t22.log 2>&1; code=$?
+if [ "$code" = 1 ] && [ ! -e "$glb" ] \
+   && jq -e '.artifacts | has("preview") and .preview == null' build/t-preview/report.json >/dev/null 2>&1; then
+  echo 'ok    t-preview-stale    failed script: old GLB deleted, Preview artifact null'; pass=$((pass+1))
+else
+  echo 'WRONG t-preview-stale exit='"$code"; ls -l "$glb"; jq -c .artifacts build/t-preview/report.json; fail=$((fail+1))
+fi
+
+# --- 13c. a failed Preview export is a warning, and never moves the verdict --------------
+# The same Part twice: once normally, once with a directory squatting on the GLB path so the
+# real exporter cannot write it. Gate, exit code and every other Report field must match.
+mkdir -p parts/t-preview-blocked
+cp parts/t-shell-ok/part.py parts/t-preview-blocked/part.py
+sed 's/t-shell-ok/t-preview-blocked/' parts/t-shell-ok/spec.toml > parts/t-preview-blocked/spec.toml
+blocked=build/t-preview-blocked
+just check t-preview-blocked >/tmp/t23.log 2>&1; code_ok=$?
+jq -c 'del(.generated_at, .artifacts) | .warnings |= map(select(test("Preview") | not))' $blocked/report.json >/tmp/t23.verdict 2>/dev/null
+rm -f $blocked/t-preview-blocked.glb && mkdir -p $blocked/t-preview-blocked.glb
+just check t-preview-blocked >/tmp/t24.log 2>&1; code=$?
+if [ "$code" = "$code_ok" ] && [ "$code" = 0 ] \
+   && [ "$(jq -c 'del(.generated_at, .artifacts) | .warnings |= map(select(test("Preview") | not))' $blocked/report.json)" = "$(cat /tmp/t23.verdict)" ] \
+   && jq -e '.artifacts | has("preview") and .preview == null' $blocked/report.json >/dev/null 2>&1 \
+   && jq -e '.warnings[] | select(test("Preview"))' $blocked/report.json >/dev/null 2>&1; then
+  echo 'ok    t-preview-blocked  export failure warned; gate, exit code and Report otherwise unchanged'; pass=$((pass+1))
+else
+  echo 'WRONG t-preview-blocked exit='"$code"' (unblocked exit='"$code_ok"')'
+  jq -c '{gate, artifacts, warnings}' $blocked/report.json; tail -6 /tmp/t24.log; fail=$((fail+1))
+fi
+
 # Every fixture above is a `t-` Slug, and `t-` is reserved for them: remove them all by prefix, so a
 # newly added test cannot leave its Part behind (11e-11g once did, because this was a list).
 rm -rf parts/t-* build/t-*

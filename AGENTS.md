@@ -17,7 +17,7 @@ Single-context: `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/agent
 ## The Part loop
 
 A **Part** is `parts/<slug>/{part.py, spec.toml, brief.md, print-log.md}`. The Python script is
-the Part; STEP, STL, 3MF and PNG are **Derived Artifacts** in `build/`, gitignored and
+the Part; STEP, STL, 3MF, PNG and the GLB **Preview** mesh are **Derived Artifacts** in `build/`, gitignored and
 regenerable. `GLOSSARY.md` is the vocabulary — read it before writing about any of this, and use
 **Model** for the LLM (never for geometry: that is a **Part script**).
 

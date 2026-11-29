@@ -1,6 +1,6 @@
 """cadgate — the command line of the Check Gate.
 
-    cadgate check <slug>            regenerate + gate + renders + report   (exit 0 = Print-ready)
+    cadgate check <slug>            regenerate + gate + renders + Preview + report   (exit 0 = Print-ready)
     cadgate check --all             the gate across every Part
     cadgate print-file <slug>       emit the 3MF Print File, only if the gate passed
     cadgate stl <slug>              opt-in interop mesh
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .checks import run_gate_checks
 from .config import GateConfig, load_gate_config
-from .exports import ExportError, export_3mf, export_stl, export_step
+from .exports import ExportError, export_3mf, export_preview, export_stl, export_step
 from .paths import all_slugs, build_dir, part_dir, print_log_path, renders_dir, valid_slug
 from .report import build_report, print_summary, write_report
 from .shapebuild import BuiltPart, PartScriptError, load_part
@@ -34,6 +34,11 @@ def gate_one(slug: str, config: GateConfig) -> int:
     if not part_dir(slug).exists():
         print(f"no Part named {slug!r} in parts/. Known: {', '.join(all_slugs()) or '(none)'}", file=sys.stderr)
         return EXIT_USAGE
+
+    # A Preview must never outlive the run that made it: if this Part no longer builds, it has none.
+    preview_path = build_dir(slug) / f"{slug}.glb"
+    if preview_path.is_file():
+        preview_path.unlink()
 
     spec_error: Exception | None = None
     spec: Spec | None = None
@@ -65,6 +70,7 @@ def gate_one(slug: str, config: GateConfig) -> int:
             print(f"note: {exc}", file=sys.stderr)
     else:
         artifacts["step"] = None
+    artifacts["preview"] = None
 
     if spec is None:
         # A Spec that cannot be read is itself a gate failure: no expectations, no check.
@@ -82,6 +88,17 @@ def gate_one(slug: str, config: GateConfig) -> int:
         report = build_report(spec_placeholder, config, checks, built, renders, artifacts, spec_error)
     else:
         report = build_report(spec, config, checks, built, renders, artifacts, spec_error)
+
+    # Last, once the Report holds everything the gate measured: build123d's export_gltf turns the
+    # shape Y-up and strips its triangulation while it works, and restores only on a clean return.
+    if built is not None:
+        try:
+            report["artifacts"]["preview"] = str(export_preview(built.shape, preview_path))
+        except Exception as exc:  # noqa: BLE001 — a Preview is never evidence, so it never fails a check
+            report["warnings"].append(
+                f"Preview mesh not written ({type(exc).__name__}: {exc}). "
+                f"The Preview is never evidence; the gate result does not depend on it"
+            )
 
     report_path = build_dir(slug) / "report.json"
     write_report(report, report_path)

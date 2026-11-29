@@ -12,7 +12,7 @@ sync: ## build or refresh .venv from uv.lock (first run downloads the OCP kernel
 new slug: ## scaffold parts/<slug>/: brief.md, spec.toml, part.py, print-log.md
     uv run cadgate new {{slug}}
 
-check slug: ## Regenerate + Check Gate + Named Views + Report (exit 0 = Print-ready)
+check slug: ## Regenerate + Check Gate + Named Views + Preview + Report (exit 0 = Print-ready)
     uv run cadgate check {{slug}}
 
 check-all: ## the Check Gate across every Part in parts/

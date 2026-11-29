@@ -60,7 +60,7 @@ parts/<slug>/brief.md        intent, written by the Model, approved by you
 parts/<slug>/spec.toml       the numbers. Yours to change; the Model may only propose
 parts/<slug>/part.py         the Part. build123d; the script is the Part
 parts/<slug>/print-log.md    one line per real print. Only you write it
-build/<slug>/                Derived Artifacts: report.json, <slug>.3mf, <slug>.step, renders/
+build/<slug>/                Derived Artifacts: report.json, <slug>.3mf, <slug>.step, <slug>.glb (Preview), renders/
 gate.toml                    Build Envelope, nozzle, tolerances, the Named View set
 docs/adr/                    why: wheels not Nix, printer-as-constraint, Specs are human-owned, vector renders
 ```

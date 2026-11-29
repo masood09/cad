@@ -1,4 +1,5 @@
-"""Derived Artifacts: STEP for interchange, STL as the interop escape hatch, 3MF as the Print File.
+"""Derived Artifacts: STEP for interchange, STL as the interop escape hatch, 3MF as the Print File,
+GLB as the Preview mesh (for a human to look at in a browser; never evidence).
 
 Units are baked into the 3MF, which is why the Print File is a 3MF and not an STL: an STL
 carries no unit, so a Part crossing into a slicer on a wrong assumption is silently the wrong
@@ -89,6 +90,15 @@ def export_step(shape: Any, path: Path) -> Path:
 
 def export_stl(shape: Any, path: Path) -> Path:
     return _export(shape, path, ("export_stl", "save_stl", "write_stl"), "STL")
+
+
+def export_preview(shape: Any, path: Path) -> Path:
+    """The Preview mesh: a binary glTF (GLB) for a browser to shade. For looking at, never evidence."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    # build123d's export_gltf reports a file it cannot create by returning False, not by raising.
+    if not b3md.export_gltf(shape, str(path), binary=True) or not path.is_file():
+        raise ExportError(f"Preview: build123d.export_gltf could not write {path}")
+    return path
 
 
 def export_3mf(shape: Any, path: Path) -> Path:
