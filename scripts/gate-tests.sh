@@ -320,6 +320,128 @@ else
   echo 'WRONG t-loosen exit='"$code"; tail -12 /tmp/t12.log; fail=$((fail+1))
 fi
 
+# --- 11e. Minimum Wall overrides: tightening means DEEPER, and must reach the kernel ----
+# A 3 mm thick plate: the kernel erodes it at 1.2 and 1.4 and destroys it at 2.0. Same geometry
+# twice — with no override it passes the repo default of 1.2; with a tightened 2.0 it must fail,
+# and the Report must say 2.0. Otherwise the override was printed and never used.
+mkdir -p parts/t-wall-baseline parts/t-wall-tighten
+for slug in t-wall-baseline t-wall-tighten; do
+  mkdir -p parts/$slug
+  cat > parts/$slug/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(dimensions["width"], dimensions["depth"], dimensions["height"])
+EOF
+  cat > parts/$slug/spec.toml <<EOF
+slug = "$slug"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+depth = 40.0
+height = 3.0
+EOF
+  if [ "$slug" = "t-wall-tighten" ]; then
+    printf '[gate]\nminimum_wall_mm = 2.0\n' >> parts/$slug/spec.toml
+  fi
+done
+
+just check t-wall-baseline >/tmp/t16.log 2>&1; code=$?
+if [ "$code" = 0 ] && jq -e '.checks[] | select(.name=="minimum-wall") | select(.detail.minimum_wall_mm == 1.2)' \
+   build/t-wall-baseline/report.json >/dev/null 2>&1; then
+  echo 'ok    t-wall-baseline    3mm plate passes the repo default of 1.2'; pass=$((pass+1))
+else
+  echo 'WRONG t-wall-baseline exit='"$code"; tail -12 /tmp/t16.log; fail=$((fail+1))
+fi
+
+just check t-wall-tighten >/tmp/t17.log 2>&1; code=$?
+if [ "$code" = 1 ] && jq -e '.checks[] | select(.name=="minimum-wall") | select(.detail.minimum_wall_mm == 2.0)' \
+   build/t-wall-tighten/report.json >/dev/null 2>&1 \
+   && jq -e '.spec.effective_rules.minimum_wall_mm == 2.0' build/t-wall-tighten/report.json >/dev/null 2>&1; then
+  echo 'ok    t-wall-tighten     tightened 2.0mm reached the kernel and failed the same Part'; pass=$((pass+1))
+else
+  echo 'WRONG t-wall-tighten exit='"$code"; tail -12 /tmp/t17.log; fail=$((fail+1))
+fi
+
+# --- 11f. a loosened Minimum Wall is ignored, loudly -------------------------------------
+mkdir -p parts/t-wall-loosen
+cp parts/t-thin-wall/part.py parts/t-wall-loosen/part.py
+cat > parts/t-wall-loosen/spec.toml <<'EOF'
+slug = "t-wall-loosen"
+[orientation]
+name = "upright"
+[dimensions]
+width = 40.0
+depth = 40.0
+height = 20.0
+[gate]
+minimum_wall_mm = 0.4
+EOF
+just check t-wall-loosen >/tmp/t18.log 2>&1; code=$?
+if jq -e '.warnings[] | select(test("deeper Minimum Wall"))' build/t-wall-loosen/report.json >/dev/null 2>&1 \
+   && jq -e '.spec.effective_rules.minimum_wall_mm == 1.2' build/t-wall-loosen/report.json >/dev/null 2>&1 \
+   && [ "$code" = 1 ]; then
+  echo 'ok    t-wall-loosen      0.4mm request rejected; tightening means deeper'; pass=$((pass+1))
+else
+  echo 'WRONG t-wall-loosen exit='"$code"; tail -12 /tmp/t18.log; fail=$((fail+1))
+fi
+
+# --- 11g. Named Views are true parallel projections --------------------------------------
+# A camera placed off the axis through the Part's centre looks at the Part from one side, and the
+# resulting "orthographic" view quietly lies about size in X and Y by different amounts. This test
+# measures a known box through the real camera code.
+mkdir -p parts/t-view-box
+cat > parts/t-view-box/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(dimensions["width"], dimensions["depth"], dimensions["height"])
+EOF
+cat > parts/t-view-box/spec.toml <<'EOF'
+slug = "t-view-box"
+[orientation]
+name = "upright"
+[dimensions]
+width = 70.0
+depth = 30.0
+height = 15.0
+EOF
+just check t-view-box >/tmp/t19.log 2>&1; code=$?
+uv run python - >/tmp/t20.log 2>&1 <<'PYEOF'
+import sys
+from build123d import Box
+from cadgate.views import _project, _view_up
+
+shape = Box(70.0, 30.0, 15.0)
+cameras = {
+    "front": ((0, -1, 0), (0, 0, 1), (70.0, 15.0)),
+    "top": ((0, 0, 1), (0, 1, 0), (70.0, 30.0)),
+    "right": ((1, 0, 0), (0, 0, 1), (30.0, 15.0)),
+}
+bb = shape.bounding_box()
+centre = tuple(float(v) for v in bb.center())
+bad = []
+for view, (direction, up, expected) in cameras.items():
+    visible, hidden = _project(shape, direction, 400.0, centre, _view_up(direction, up))
+    xs, ys = [], []
+    for edge in list(visible) + list(hidden):
+        box = edge.bounding_box()
+        xs += [box.min.X, box.max.X]
+        ys += [box.min.Y, box.max.Y]
+    got = sorted([max(xs) - min(xs), max(ys) - min(ys)])
+    want = sorted(expected)
+    if any(abs(got_value - want_value) > 0.05 for got_value, want_value in zip(got, want)):
+        bad.append(f"{view}: projected {got}mm, expected {want}mm")
+print("\n".join(bad) if bad else "projection extents match the box")
+sys.exit(1 if bad else 0)
+PYEOF
+if [ "$?" = 0 ] && [ "$code" = 0 ]; then
+  echo 'ok    t-view-box       front/top/right project at true size'; pass=$((pass+1))
+else
+  echo 'WRONG t-view-box'; cat /tmp/t20.log; tail -8 /tmp/t19.log; fail=$((fail+1))
+fi
+
 # --- 11b. unknown slug and bad slug ---------------------------------------------------
 just check no-such-part >/tmp/t14.log 2>&1; code=$?
 if [ "$code" = 3 ]; then
@@ -350,8 +472,9 @@ else
   echo 'WRONG t-3mf exit='"$code"; tail -8 /tmp/t13.log; fail=$((fail+1))
 fi
 
-rm -rf parts/t-thin-wall parts/t-dim-mismatch parts/t-oversize parts/t-interface-source parts/t-interface-user parts/t-broken parts/t-broken-build parts/t-unmeasurable parts/t-orientation parts/t-loosen parts/t-shell-ok parts/t-bore-declared
-rm -rf build/t-thin-wall build/t-dim-mismatch build/t-oversize build/t-interface-source build/t-interface-user build/t-broken build/t-broken-build build/t-unmeasurable build/t-orientation build/t-loosen build/t-shell-ok build/t-bore-declared
+# Every fixture above is a `t-` Slug, and `t-` is reserved for them: remove them all by prefix, so a
+# newly added test cannot leave its Part behind (11e-11g once did, because this was a list).
+rm -rf parts/t-* build/t-*
 rm -f build/demo-plate/demo-plate.stl
 
 echo
