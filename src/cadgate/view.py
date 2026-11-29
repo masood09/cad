@@ -2,6 +2,8 @@
 
 A Preview is for looking at, never evidence. This module only reads what `cadgate check` already
 wrote (each Part's last Report and Preview mesh); it never runs the gate and never decides anything.
+`cadgate check` rewrites the listing after every Report, so the server is a plain static file server
+and a hand refresh is always current.
 """
 
 from __future__ import annotations
@@ -59,7 +61,7 @@ def build_listing(config: GateConfig) -> dict:
     return {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "parts": parts}
 
 
-def _write_listing(config: GateConfig) -> Path:
+def write_listing(config: GateConfig) -> Path:
     # Written beside and then swapped in, so a request served mid-write never sees half a file.
     listing_path = BUILD_DIR / LISTING_NAME
     partial = listing_path.with_name(f".{LISTING_NAME}.{os.getpid()}.{threading.get_ident()}")
@@ -79,7 +81,7 @@ def write_site(config: GateConfig) -> Path:
             shutil.copytree(item, target)
         else:
             shutil.copyfile(item, target)
-    return _write_listing(config)
+    return write_listing(config)
 
 
 class _Handler(SimpleHTTPRequestHandler):
@@ -90,26 +92,15 @@ class _Handler(SimpleHTTPRequestHandler):
         ".json": "application/json",
     }
 
-    def __init__(self, *args, config: GateConfig, **kwargs) -> None:
-        self.config = config  # set before super().__init__, which handles the request
-        super().__init__(*args, **kwargs)
-
     def end_headers(self) -> None:
         # Refresh-by-hand must show the latest check, never a cached mesh or listing.
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
-    def do_GET(self) -> None:
-        # The one non-static touch: the listing is rewritten when asked for, so a hand refresh after
-        # `just check` shows that check's gate result beside its new mesh, never a stale badge.
-        if self.path.split("?", 1)[0] == "/" + LISTING_NAME:
-            _write_listing(self.config)
-        super().do_GET()
 
-
-def serve(config: GateConfig, port: int) -> None:
+def serve(port: int) -> None:
     """A plain static file server over the build directory, on localhost only. No live reload."""
-    handler = functools.partial(_Handler, config=config, directory=str(BUILD_DIR))
+    handler = functools.partial(_Handler, directory=str(BUILD_DIR))
     with ThreadingHTTPServer(("127.0.0.1", port), handler) as httpd:
         host, bound_port = httpd.server_address[:2]
         url = f"http://{host}:{bound_port}/"

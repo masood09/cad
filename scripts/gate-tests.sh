@@ -588,6 +588,18 @@ else
   echo 'WRONG t-listing exit='"$code"; jq -c '.parts[] | select(.slug | startswith("t-listing"))' "$listing"; tail -6 /tmp/t28.log; fail=$((fail+1))
 fi
 
+# --- 14b. `just check` itself rewrites the listing, so the server can stay plain static -------------
+# The never-checked Part is checked now, with no `cadgate view` after it: a hand refresh must already
+# see its result and its new Preview.
+just check t-listing-never >/tmp/t29.log 2>&1
+if jq -e '.parts[] | select(.slug == "t-listing-never")
+          | .gate == "PASS" and .preview.path == "t-listing-never/t-listing-never.glb"' build/parts.json >/dev/null 2>&1 \
+   && ! grep -q 'def do_GET' src/cadgate/view.py; then
+  echo 'ok    t-listing-check    just check rewrote the listing; the server stays plain static'; pass=$((pass+1))
+else
+  echo 'WRONG t-listing-check'; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; fail=$((fail+1))
+fi
+
 # Every fixture above is a `t-` Slug, and `t-` is reserved for them: remove them all by prefix, so a
 # newly added test cannot leave its Part behind (11e-11g once did, because this was a list).
 rm -rf parts/t-* build/t-*

@@ -35,7 +35,7 @@ from .paths import (
 from .report import build_report, print_summary, write_report
 from .shapebuild import BuiltPart, PartScriptError, load_part
 from .spec import Spec, SpecError, load_spec
-from .view import serve, write_site
+from .view import serve, write_listing, write_site
 from .views import RenderResult, render_views
 
 EXIT_PASS, EXIT_FAIL, EXIT_INCONCLUSIVE, EXIT_USAGE = 0, 1, 2, 3
@@ -118,6 +118,12 @@ def gate_one(slug: str, config: GateConfig) -> int:
 
     write_report(report, report_path(slug))
     print_summary(report, report_path(slug))
+    # The Preview page's listing follows every Report, so a hand refresh never pairs a new mesh with
+    # an old gate badge. It is never evidence, so failing to write it never touches the exit code.
+    try:
+        write_listing(config)
+    except OSError as exc:
+        print(f"note: Part listing for the Preview page not written ({exc})", file=sys.stderr)
 
     if spec is not None and spec.frozen and report["gate"] != "PASS":
         print(
@@ -195,7 +201,7 @@ def cmd_view(args: argparse.Namespace, config: GateConfig) -> int:
     listing = write_site(config)
     print(f"Part listing: {listing}")
     if not args.no_serve:
-        serve(config, args.port)
+        serve(args.port)
     return EXIT_PASS
 
 

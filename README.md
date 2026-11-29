@@ -62,7 +62,7 @@ parts/<slug>/spec.toml       the numbers. Yours to change; the Model may only pr
 parts/<slug>/part.py         the Part. build123d; the script is the Part
 parts/<slug>/print-log.md    one line per real print. Only you write it
 build/<slug>/                Derived Artifacts: report.json, <slug>.3mf, <slug>.step, <slug>.glb (Preview), renders/
-build/parts.json, *.html, *.js  the Preview page and its Part listing, written by `just view`
+build/parts.json, *.html, *.js  the Preview page and its Part listing; `just view` writes both, every `just check` the listing
 src/cadgate/preview_page/    the Preview page's source, and three.js 0.170.0 vendored under _vendor/
 gate.toml                    Build Envelope, nozzle, tolerances, the Named View set
 docs/adr/                    why: wheels not Nix, printer-as-constraint, Specs are human-owned, vector renders
