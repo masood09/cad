@@ -30,5 +30,11 @@ stl slug: ## opt-in interop mesh. The Print File is the 3MF, not this.
 probe: ## print what this build123d version actually exposes (run this first)
     uv run cadgate probe
 
+contact-sheet slug: ## the seven Named Views of a checked Part in one labelled image, for review
+    uv run python scripts/contact-sheet.py {{slug}}
+
 clean slug: ## delete build/<slug>/ — Derived Artifacts are disposable, Regenerate instead of editing
     rm -rf build/{{slug}}
+
+gate-tests: ## the gate's own decision tests (temporary t-* Parts, removed afterwards)
+    scripts/gate-tests.sh
