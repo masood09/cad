@@ -1,5 +1,6 @@
-# Derived Artifacts: regenerable, disposable, never hand-edited.
-build/
+# Derived Artifacts: regenerable, disposable, never hand-edited. Anchored to the repo root, so the
+# vendored three.js under src/cadgate/preview_page/_vendor/*/build/ is still committed.
+/build/
 
 # The Python environment. uv.lock is the pin; .venv is disposable.
 .venv/
