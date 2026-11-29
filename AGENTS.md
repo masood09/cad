@@ -30,9 +30,12 @@ Load `part-loop` (`.agents/skills/part-loop/SKILL.md`) before generating geometr
 2. `just check <slug>` is the gate. Its exit code is the only definition of **Print-ready**: 0
    PASS, 1 FAIL, 2 INCONCLUSIVE. Never report success without exit 0. Never describe an
    INCONCLUSIVE gate as a pass.
-3. You may write a new `spec.toml` and propose changes to one, as a diff for a human to approve.
-   You may never apply a Spec change yourself, and never edit a **Frozen Spec** — one with a
-   Print Log entry. Never edit `gate.toml` or anything under `build/`.
+3. **The Spec belongs to the human.** You may write a `spec.toml` from scratch, and rewrite one
+   freely before the Part has a Print Log entry. After that it is a **Frozen Spec** and its numbers
+   are theirs alone: report a mismatch with the measured evidence and propose a diff. The same rule
+   applies mid-loop — a Spec number changes because a human said so, not because a check failed, and
+   you say which it is. Never edit `gate.toml` or anything under `build/`; expect `[gate]` overrides
+   to appear as a warning in every Report.
 4. Three **Iterations**, then stop: present the Report, all seven **Named View** renders, and what
    you would change.
 5. Never run `just print-file`, and never run `cadgate print-file` either, with or without
