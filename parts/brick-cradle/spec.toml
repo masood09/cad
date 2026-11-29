@@ -1,0 +1,33 @@
+# Spec — brick-cradle. Brief approved 2026-11-28. Material: PETG (the brick runs hot), chosen at
+# slice time; the gate's "PLA assumed" label comes from gate.toml and does not change the geometry.
+#
+# Authored in Print Orientation: the U profile lies in X/Y on the plate, extruded up Z.
+# X = across the brick, Y = installed vertical (0 = room side, 37 = against the desk),
+# Z = along the brick (the cradle's length).
+
+slug = "brick-cradle"
+
+[orientation]
+name = "upright"   # profile flat on the plate, length straight up; no supports
+
+[dimensions]
+width  = 140.0   # 2 ears 20 + 2 walls 4 + inside 92
+depth  = 37.0    # floor 4 + inside 33 (installed height below the desk)
+height = 40.0    # cradle length along the brick
+
+inner_width     = 92.0   # brick 86 + 2 x 3 mm
+inner_height    = 33.0   # brick 30 + 3 mm
+floor_thickness = 4.0
+wall_thickness  = 4.0
+ear_width       = 20.0
+ear_thickness   = 6.0
+gusset          = 6.0    # 45 degree fillet under each ear, at the wall
+inner_chamfer   = 2.0    # floor-to-wall inside corner
+
+screw_hole_diameter  = 4.7625   # 3/16 in, No. 8 clearance
+countersink_diameter = 10.0     # No. 8 flat head is 8.7-9.5 mm
+hole_inset           = 9.0      # hole centre from the ear's outer edge
+
+# The brick, for the Part script's assertions only.
+brick_width     = 86.0
+brick_thickness = 30.0
