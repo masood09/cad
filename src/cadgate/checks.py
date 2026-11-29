@@ -227,12 +227,16 @@ def _thinnest_wall(b3md: Any, shape: Any, thickness: float, steps: int = 4) -> t
     return (_round(low, 2), _round(high, 2))
 
 
-def check_minimum_wall(built: BuiltPart, config: GateConfig) -> Check:
+def check_minimum_wall(built: BuiltPart, config: GateConfig, rules: GateRules) -> Check:
     """Approximate wall test: shrink the solid inward by Minimum Wall; if it vanishes, somewhere
-    it was thinner than that."""
+    it was thinner than that.
+
+    Takes the effective rules, not just the repo config: a Part's tightened Minimum Wall has to
+    reach the kernel call, or the Report prints one number while the check answers another.
+    """
     import build123d as b3md
 
-    thickness = config.rules.minimum_wall_mm
+    thickness = rules.minimum_wall_mm
     offset_fn = getattr(b3md, "offset", None)
     if not callable(offset_fn):
         return Check(
@@ -243,14 +247,14 @@ def check_minimum_wall(built: BuiltPart, config: GateConfig) -> Check:
 
     detail: dict[str, Any] = {
         "minimum_wall_mm": _round(thickness),
-        "method": config.rules.min_wall_method,
+        "method": rules.min_wall_method,
         "material_assumption": config.target.material_assumption,
         "nozzle_diameter_mm": _round(config.target.nozzle_diameter_mm),
         "meaning": "asks only 'is anywhere thinner than this?', not 'how thick is it?'",
     }
 
     try:
-        with Timeouts(config.rules.min_wall_timeout_s):
+        with Timeouts(rules.min_wall_timeout_s):
             outcome, shrunk, reason = _offset_result(b3md, built.shape, thickness)
             if outcome == "vanished":
                 low, high = _thinnest_wall(b3md, built.shape, thickness)
@@ -318,7 +322,7 @@ def run_gate_checks(built: BuiltPart, spec: Spec, config: GateConfig, script_err
                 check_solid_valid(built),
                 check_dimensions(built, spec, rules.spec_tolerance_mm),
                 check_fits_envelope(built, config),
-                check_minimum_wall(built, config),
+                check_minimum_wall(built, config, rules),
             ]
         ),
     ]

@@ -1,5 +1,7 @@
 # The gate's numbers, repo-wide. A Model may read this file and must never edit it.
-# Per-Part overrides live in parts/<slug>/spec.toml under [gate] and may only tighten.
+# Per-Part overrides live in parts/<slug>/spec.toml under [gate] and may only tighten. Tightening
+# means stricter in each rule's own direction: Spec Tolerance may only go DOWN, Minimum Wall may
+# only go DEEPER. A request in the other direction is ignored and the Report says so.
 
 [target]
 printer = "Bambu Lab P2S"

@@ -14,7 +14,7 @@ from typing import Any
 from .checks import Check, gate_status
 from .config import GateConfig
 from .shapebuild import BuiltPart
-from .spec import Spec
+from .spec import Spec, TIGHTENING_MEANS
 from .views import RenderResult
 
 STATUS_ORDER = {"PASS": 0, "INCONCLUSIVE": 1, "FAIL": 2}
@@ -88,10 +88,13 @@ def build_report(
     effective = report["spec"]["effective_rules"]
     for key, requested in sorted(spec.gate_overrides.items()):
         base = getattr(config.rules, key, None)
-        if base is not None and requested > base:
+        if base is None:
+            continue
+        if abs(float(effective.get(key, base)) - requested) > 1e-9:
+            means = TIGHTENING_MEANS.get(key, "a stricter number")
             report["warnings"].append(
-                f"Spec [gate] {key} = {requested} ignored: a Part may only tighten the gate, "
-                f"effective value is {effective[key]}"
+                f"Spec [gate] {key} = {requested} ignored: tightening {key} means {means}; "
+                f"a Part may only tighten the gate, effective value is {effective[key]}"
             )
     if built is not None and not built.rotation_applied:
         report["warnings"].append(

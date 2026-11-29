@@ -33,7 +33,18 @@ ORIENTATIONS: dict[str, tuple[float, float, float]] = {
 }
 
 # gate.toml keys a Part may override, and only downward.
+# "Downward" is about the gate's strictness, not the number's direction: Minimum Wall may only be
+# required *deeper* (a larger number is the stricter question), Spec Tolerance may only be tighter
+# (a smaller number). See TIGHTEN Direction below.
 TIGHTENABLE = ("spec_tolerance_mm", "minimum_wall_mm")
+
+# For each overridable rule, the comparison that keeps an override at least as strict as the
+# repo default: min() keeps tolerance small, max() keeps Minimum Wall deep.
+TIGHTEN = {"spec_tolerance_mm": min, "minimum_wall_mm": max}
+
+# What "tighter" means for each rule, in words, so a Report can say which way a rejected override
+# went wrong rather than just "lower".
+TIGHTENING_MEANS = {"spec_tolerance_mm": "a smaller Spec Tolerance", "minimum_wall_mm": "a deeper Minimum Wall"}
 
 
 class SpecError(Exception):
@@ -63,9 +74,18 @@ class Spec:
     raw: dict = field(default_factory=dict, repr=False)
 
     def rules(self, base: GateRules) -> GateRules:
-        """Per-Part overrides may tighten tolerance and Minimum Wall, never loosen them."""
-        tolerance = min(base.spec_tolerance_mm, self.gate_overrides.get("spec_tolerance_mm", base.spec_tolerance_mm))
-        wall = min(base.minimum_wall_mm, self.gate_overrides.get("minimum_wall_mm", base.minimum_wall_mm))
+        """Per-Part overrides may tighten the gate, never loosen it.
+
+        Tightening means stricter, which points opposite ways for the two rules: Spec Tolerance
+        gets tighter going down, Minimum Wall gets tighter going up. min() for one, max() for the
+        other, taken from TIGHTEN so the direction is stated once rather than guessed per call.
+        """
+        tolerance = TIGHTEN["spec_tolerance_mm"](
+            base.spec_tolerance_mm, self.gate_overrides.get("spec_tolerance_mm", base.spec_tolerance_mm)
+        )
+        wall = TIGHTEN["minimum_wall_mm"](
+            base.minimum_wall_mm, self.gate_overrides.get("minimum_wall_mm", base.minimum_wall_mm)
+        )
         return GateRules(
             spec_tolerance_mm=tolerance,
             minimum_wall_mm=wall,
