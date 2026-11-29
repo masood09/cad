@@ -33,6 +33,9 @@ probe: ## print what this build123d version actually exposes (run this first)
 contact-sheet slug: ## the seven Named Views of a checked Part in one labelled image, for review
     uv run python scripts/contact-sheet.py {{slug}}
 
+view: ## list every Part, then serve its Preview on localhost (never evidence; refresh by hand)
+    uv run cadgate view
+
 clean slug: ## delete build/<slug>/ — Derived Artifacts are disposable, Regenerate instead of editing
     rm -rf build/{{slug}}
 

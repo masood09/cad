@@ -532,6 +532,60 @@ else
   jq -c '{gate, artifacts, warnings}' $blocked/report.json; tail -6 /tmp/t24.log; fail=$((fail+1))
 fi
 
+# --- 14. `cadgate view --no-serve`: the Part listing the Preview page reads ---------------
+# Five Parts: one passing, one failing, one never checked, one whose Part script is broken, and one
+# whose Report is unreadable. The listing
+# must name every one, carry its last gate result, and say whether a Preview mesh exists.
+for slug in t-listing-pass t-listing-fail t-listing-never t-listing-broken t-listing-garbled; do
+  mkdir -p parts/$slug
+  cat > parts/$slug/spec.toml <<EOF
+slug = "$slug"
+[orientation]
+name = "upright"
+[dimensions]
+width = 30.0
+depth = 20.0
+height = 10.0
+EOF
+done
+for slug in t-listing-pass t-listing-never t-listing-garbled; do
+  printf 'from build123d import Box\n\ndef model(dimensions):\n    return Box(30, 20, 10)\n' > parts/$slug/part.py
+done
+printf 'from build123d import Box\n\ndef model(dimensions):\n    return Box(45, 20, 10)\n' > parts/t-listing-fail/part.py
+printf 'def model(dimensions):\n    raise RuntimeError("broken on purpose")\n' > parts/t-listing-broken/part.py
+rm -rf build/t-listing-never
+just check t-listing-pass >/tmp/t25.log 2>&1
+just check t-listing-fail >/tmp/t26.log 2>&1
+just check t-listing-broken >/tmp/t27.log 2>&1
+# A Report that exists but cannot be read: the Part was checked, so it must not pass for "not checked".
+rm -rf build/t-listing-garbled && mkdir -p build/t-listing-garbled && echo '{"gate": ' > build/t-listing-garbled/report.json
+uv run cadgate view --no-serve >/tmp/t28.log 2>&1; code=$?
+listing=build/parts.json
+envelope=$(uv run python -c 'import json, tomllib; print(json.dumps([float(v) for v in tomllib.load(open("gate.toml", "rb"))["target"]["build_envelope_mm"]]))')
+view_ok() { # slug gate preview-path-or-null
+  jq -e --arg s "$1" --arg g "$2" --argjson p "$3" --argjson e "$envelope" \
+    '.parts[] | select(.slug == $s)
+     | .gate == $g and .preview.exists == ($p != null) and .preview.path == $p
+       and .build_envelope_mm == $e' "$listing" >/dev/null 2>&1
+}
+if [ "$code" = 0 ] \
+   && view_ok t-listing-pass PASS '"t-listing-pass/t-listing-pass.glb"' \
+   && view_ok t-listing-fail FAIL '"t-listing-fail/t-listing-fail.glb"' \
+   && view_ok t-listing-never 'not checked' null \
+   && view_ok t-listing-broken FAIL null \
+   && view_ok t-listing-garbled 'report unreadable' null \
+   && jq -e --argjson e "$envelope" '.build_envelope_mm == $e' "$listing" >/dev/null 2>&1 \
+   && [ "$(jq -r '[.parts[].slug] | join(" ")' "$listing")" = "$(ls -d parts/*/ | xargs -n1 basename | while read s; do [ -f parts/$s/spec.toml ] && [ -f parts/$s/part.py ] && echo $s; done | sort | xargs)" ] \
+   && [ -f build/index.html ] && [ -f build/part.html ] \
+   && [ -f build/_vendor/three-0.170.0/build/three.module.min.js ] \
+   && [ -f build/_vendor/three-0.170.0/examples/jsm/loaders/GLTFLoader.js ] \
+   && [ -f build/_vendor/three-0.170.0/examples/jsm/controls/OrbitControls.js ] \
+   && ! grep -qE '(src|href)="https?:|from "https?:|"https?://' build/index.html build/part.html; then
+  echo 'ok    t-listing          listing: every Part, its gate result, Preview presence and envelope'; pass=$((pass+1))
+else
+  echo 'WRONG t-listing exit='"$code"; jq -c '.parts[] | select(.slug | startswith("t-listing"))' "$listing"; tail -6 /tmp/t28.log; fail=$((fail+1))
+fi
+
 # Every fixture above is a `t-` Slug, and `t-` is reserved for them: remove them all by prefix, so a
 # newly added test cannot leave its Part behind (11e-11g once did, because this was a list).
 rm -rf parts/t-* build/t-*

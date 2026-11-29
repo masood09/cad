@@ -6,6 +6,7 @@
     cadgate stl <slug>              opt-in interop mesh
     cadgate new <slug>              scaffold brief + spec + Part script + Print Log
     cadgate probe                   what this build123d version actually exposes
+    cadgate view [--no-serve]       list every Part, then serve the Preview page on localhost
 
 Exit codes: 0 gate PASS, 1 gate FAIL, 2 gate INCONCLUSIVE, 3 nothing to do (bad slug, no such Part).
 """
@@ -24,6 +25,7 @@ from .paths import all_slugs, build_dir, part_dir, print_log_path, renders_dir, 
 from .report import build_report, print_summary, write_report
 from .shapebuild import BuiltPart, PartScriptError, load_part
 from .spec import Spec, SpecError, load_spec
+from .view import serve, write_site
 from .views import RenderResult, render_views
 
 EXIT_PASS, EXIT_FAIL, EXIT_INCONCLUSIVE, EXIT_USAGE = 0, 1, 2, 3
@@ -176,6 +178,14 @@ def cmd_new(args: argparse.Namespace, config: GateConfig) -> int:
     return EXIT_PASS
 
 
+def cmd_view(args: argparse.Namespace, config: GateConfig) -> int:
+    listing = write_site(config)
+    print(f"Part listing: {listing}")
+    if not args.no_serve:
+        serve(config, args.port)
+    return EXIT_PASS
+
+
 def cmd_probe(args: argparse.Namespace) -> int:  # noqa: ARG001
     import importlib.metadata
 
@@ -318,6 +328,10 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("probe", help="report what this build123d version exposes")
 
+    view = sub.add_parser("view", help="list every Part and serve its Preview page (never evidence)")
+    view.add_argument("--no-serve", action="store_true", help="write the listing and exit")
+    view.add_argument("--port", type=int, default=8765, help="localhost port (default 8765)")
+
     args = parser.parse_args(argv)
 
     if getattr(args, "slug", None) is not None:
@@ -341,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_stl(args, config)
     if args.command == "new":
         return cmd_new(args, config)
+    if args.command == "view":
+        return cmd_view(args, config)
     if args.command == "probe":
         return cmd_probe(args)
     return EXIT_USAGE

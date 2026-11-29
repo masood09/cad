@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part Previews</title>
+<link rel="stylesheet" href="preview.css">
+</head>
+<body>
+<header>
+  <h1>Parts</h1>
+  <p class="note">A Preview is for looking at, never evidence. Only <code>just check &lt;slug&gt;</code> decides Print-ready. Refresh by hand after a check.</p>
+</header>
+<main>
+  <ul class="parts" id="parts"><li class="muted">Loading the Part listing…</li></ul>
+</main>
+<script type="module">
+const list = document.getElementById("parts");
+try {
+  const response = await fetch("parts.json", { cache: "no-store" });
+  if (!response.ok) throw new Error(`parts.json: HTTP ${response.status}`);
+  const listing = await response.json();
+  list.replaceChildren();
+  if (listing.parts.length === 0) {
+    list.innerHTML = '<li class="muted">No Parts in parts/.</li>';
+  }
+  for (const part of listing.parts) {
+    const li = document.createElement("li");
+    const slug = document.createElement(part.preview.exists ? "a" : "span");
+    slug.className = "slug";
+    slug.textContent = part.slug;
+    if (part.preview.exists) slug.href = `part.html?slug=${encodeURIComponent(part.slug)}`;
+    const badge = document.createElement("span");
+    badge.className = `badge ${part.gate.replace(/\s+/g, "-")}`;
+    badge.textContent = part.gate.toUpperCase();
+    const preview = document.createElement("span");
+    preview.className = "muted";
+    preview.textContent = part.preview.exists ? "Preview" : "no Preview";
+    li.append(slug, badge, preview);
+    list.append(li);
+  }
+} catch (error) {
+  list.innerHTML = "";
+  const li = document.createElement("li");
+  li.className = "muted";
+  li.textContent = `Could not read the Part listing (${error.message}). Run \`just view\`.`;
+  list.append(li);
+}
+</script>
+</body>
+</html>

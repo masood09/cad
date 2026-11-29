@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part Preview</title>
+<link rel="stylesheet" href="preview.css">
+<!-- three.js is vendored at a pinned version (src/cadgate/preview_page/_vendor). Nothing loads from the network. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "./_vendor/three-0.170.0/build/three.module.min.js",
+    "three/addons/": "./_vendor/three-0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body class="part">
+<div class="gate-bar">
+  <a href="./" class="muted">← Parts</a>
+  <h1 id="slug">…</h1>
+  <span class="badge" id="gate">…</span>
+  <span class="muted">Preview: for looking at, never evidence. The gate result above is the only verdict.</span>
+</div>
+<div id="stage"><div id="status">Loading the Preview…</div></div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+const FILAMENT = 0xe8792b; // one default filament-like orange; colour is never part of the Spec
+const status = document.getElementById("status");
+const stage = document.getElementById("stage");
+const fail = (message) => { status.hidden = false; status.textContent = message; };
+
+const slug = new URLSearchParams(location.search).get("slug") ?? "";
+document.getElementById("slug").textContent = slug || "(no Part)";
+document.title = `${slug} Preview`;
+
+let part;
+try {
+  const response = await fetch("parts.json", { cache: "no-store" });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  part = (await response.json()).parts.find((p) => p.slug === slug);
+} catch (error) {
+  fail(`Could not read the Part listing (${error.message}).`);
+}
+
+const gate = document.getElementById("gate");
+if (part) {
+  gate.textContent = part.gate.toUpperCase();
+  gate.className = `badge ${part.gate.replace(/\s+/g, "-")}`;
+} else {
+  gate.textContent = "UNKNOWN";
+  if (!status.textContent.startsWith("Could not")) fail(`No Part named “${slug}” in the listing.`);
+}
+
+if (part && !part.preview.exists) fail("no Preview: this Part has no mesh. Run `just check` on it; a Part script that fails leaves none.");
+
+if (part && part.preview.exists) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  stage.append(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  scene.background = new THREE.Color(dark ? 0x1b1b1a : 0xeeede8);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x55514a, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(1, 2, 1.5);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.6);
+  fill.position.set(-1.5, 0.5, -1);
+  scene.add(fill);
+
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 10000);
+  const controls = new OrbitControls(camera, renderer.domElement); // orbit, pan (right-drag) and zoom
+  controls.enableDamping = true;
+
+  const resize = () => {
+    const { clientWidth: w, clientHeight: h } = stage;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(h, 1);
+    camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(stage);
+  resize();
+
+  new GLTFLoader().load(
+    part.preview.path,
+    (gltf) => {
+      const material = new THREE.MeshStandardMaterial({ color: FILAMENT, roughness: 0.55, metalness: 0.0 });
+      gltf.scene.traverse((node) => { if (node.isMesh) node.material = material; });
+      scene.add(gltf.scene);
+
+      // Frame the Part: aim at its centre from a front-right-top corner, far enough to see all of it.
+      const box = new THREE.Box3().setFromObject(gltf.scene);
+      const centre = box.getCenter(new THREE.Vector3());
+      const radius = box.getSize(new THREE.Vector3()).length() / 2 || 1;
+      const distance = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.1;
+      camera.position.copy(centre).add(new THREE.Vector3(1, 0.8, 1.2).normalize().multiplyScalar(distance));
+      camera.near = distance / 100;
+      camera.far = distance * 100;
+      camera.updateProjectionMatrix();
+      controls.target.copy(centre);
+      controls.update();
+      status.hidden = true;
+    },
+    undefined,
+    (error) => fail(`Could not load ${part.preview.path}: ${error.message ?? error}`),
+  );
+
+  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+}
+</script>
+</body>
+</html>
