@@ -99,10 +99,19 @@ def render_views(shape: Any, config: GateConfig, out_dir: Path) -> list[RenderRe
     return results
 
 
-def _camera_origin(direction: tuple[float, float, float], distance: float) -> tuple[float, float, float]:
+def _camera_origin(
+    direction: tuple[float, float, float], distance: float, center: tuple[float, float, float]
+) -> tuple[float, float, float]:
+    """The camera sits on the line through the Part's centre, along the view direction.
+
+    This matters. Measured from the world origin instead, the camera looks at the Part's centre
+    from off to one side, every "orthographic" view comes out oblique, and the foreshortening is
+    different in X than in Y (a 92 x 45 box projected that way measured 87.6 x 44.6, i.e. a 5% lie
+    about the width). On-axis, the projection is exactly parallel at any distance.
+    """
     x, y, z = direction
     norm = (x * x + y * y + z * z) ** 0.5 or 1.0
-    return (x / norm * distance, y / norm * distance, z / norm * distance)
+    return tuple(c + (d / norm) * distance for c, d in zip(center, (x, y, z)))
 
 
 def _unit(vector: tuple[float, float, float]) -> tuple[float, float, float]:
@@ -131,7 +140,7 @@ def _project(
     up: tuple[float, float, float],
 ):
     """Project a solid's edges onto a view plane: (visible, hidden) edge lists."""
-    origin = _camera_origin(direction, distance)
+    origin = _camera_origin(direction, distance, center)
     method = getattr(shape, "project_to_viewport", None)
     if not callable(method):
         raise AttributeError("this build123d object has no project_to_viewport()")
