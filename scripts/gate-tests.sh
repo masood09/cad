@@ -492,7 +492,8 @@ EOF
 just check t-preview >/tmp/t21.log 2>&1; code=$?
 glb=build/t-preview/t-preview.glb
 if [ "$code" = 0 ] && [ "$(head -c 4 "$glb" 2>/dev/null)" = "glTF" ] \
-   && jq -e --arg p "$PWD/$glb" '.artifacts.preview == $p' build/t-preview/report.json >/dev/null 2>&1; then
+   && jq -e --arg p "$PWD/$glb" '.artifacts.preview == $p and (.preview_note | test("never evidence"))' build/t-preview/report.json >/dev/null 2>&1 \
+   && grep -q 'never evidence' /tmp/t21.log; then
   echo 'ok    t-preview          binary glTF Preview written and listed in the Report'; pass=$((pass+1))
 else
   echo 'WRONG t-preview exit='"$code"; jq -c .artifacts build/t-preview/report.json; tail -6 /tmp/t21.log; fail=$((fail+1))
@@ -574,14 +575,15 @@ if [ "$code" = 0 ] \
    && view_ok t-listing-never 'not checked' null \
    && view_ok t-listing-broken FAIL null \
    && view_ok t-listing-garbled 'report unreadable' null \
-   && jq -e --argjson e "$envelope" '.build_envelope_mm == $e' "$listing" >/dev/null 2>&1 \
+   && jq -e '(keys == ["generated_at", "parts"]) and all(.parts[]; keys == ["build_envelope_mm", "gate", "preview", "slug"])' "$listing" >/dev/null 2>&1 \
    && [ "$(jq -r '[.parts[].slug] | join(" ")' "$listing")" = "$(ls -d parts/*/ | xargs -n1 basename | while read s; do [ -f parts/$s/spec.toml ] && [ -f parts/$s/part.py ] && echo $s; done | sort | xargs)" ] \
    && [ -f build/index.html ] && [ -f build/part.html ] \
    && [ -f build/_vendor/three-0.170.0/build/three.module.min.js ] \
+   && git ls-files --error-unmatch src/cadgate/preview_page/_vendor/three-0.170.0/build/three.module.min.js >/dev/null 2>&1 \
    && [ -f build/_vendor/three-0.170.0/examples/jsm/loaders/GLTFLoader.js ] \
    && [ -f build/_vendor/three-0.170.0/examples/jsm/controls/OrbitControls.js ] \
    && ! grep -qE '(src|href)="https?:|from "https?:|"https?://' build/index.html build/part.html; then
-  echo 'ok    t-listing          listing: every Part, its gate result, Preview presence and envelope'; pass=$((pass+1))
+  echo 'ok    t-listing          listing: every Part, its gate result, Preview presence and envelope; three.js committed'; pass=$((pass+1))
 else
   echo 'WRONG t-listing exit='"$code"; jq -c '.parts[] | select(.slug | startswith("t-listing"))' "$listing"; tail -6 /tmp/t28.log; fail=$((fail+1))
 fi

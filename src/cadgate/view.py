@@ -17,7 +17,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .config import GateConfig
-from .paths import BUILD_DIR, all_slugs, build_dir
+from .paths import BUILD_DIR, all_slugs, preview_path, report_path
 
 PREVIEW_PAGE_DIR = Path(__file__).parent / "preview_page"
 LISTING_NAME = "parts.json"
@@ -27,45 +27,36 @@ REPORT_UNREADABLE = "report unreadable"
 GATE_RESULTS = ("PASS", "FAIL", "INCONCLUSIVE")
 
 
-def _last_gate(slug: str) -> tuple[str, str | None]:
-    """The gate result and time of this Part's last Report, or "not checked" if it has none."""
-    report_path = build_dir(slug) / "report.json"
-    if not report_path.is_file():
-        return NEVER_CHECKED, None
+def _last_gate(slug: str) -> str:
+    """The gate result of this Part's last Report, or "not checked" if it has none."""
+    report = report_path(slug)
+    if not report.is_file():
+        return NEVER_CHECKED
     try:
-        report = json.loads(report_path.read_text())
+        parsed = json.loads(report.read_text())
     except (OSError, ValueError):
-        return REPORT_UNREADABLE, None
-    gate = report.get("gate") if isinstance(report, dict) else None
-    if gate not in GATE_RESULTS:
-        return REPORT_UNREADABLE, None
-    return gate, report.get("generated_at")
+        return REPORT_UNREADABLE
+    gate = parsed.get("gate") if isinstance(parsed, dict) else None
+    return gate if gate in GATE_RESULTS else REPORT_UNREADABLE
 
 
 def build_listing(config: GateConfig) -> dict:
+    """Per Part: Slug, last gate result, whether a Preview exists and where, and the Build Envelope."""
     envelope = list(config.target.build_envelope_mm)
     parts = []
     for slug in all_slugs():
-        gate, checked_at = _last_gate(slug)
-        mesh = build_dir(slug) / f"{slug}.glb"
+        mesh = preview_path(slug)
         # Relative to the build directory, which is what the page is served from.
-        preview_path = mesh.relative_to(BUILD_DIR).as_posix() if mesh.is_file() else None
+        path = mesh.relative_to(BUILD_DIR).as_posix() if mesh.is_file() else None
         parts.append(
             {
                 "slug": slug,
-                "gate": gate,
-                "checked_at": checked_at,
-                "preview": {"exists": preview_path is not None, "path": preview_path},
+                "gate": _last_gate(slug),
+                "preview": {"exists": path is not None, "path": path},
                 "build_envelope_mm": envelope,
             }
         )
-    return {
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "printer": config.target.printer,
-        "build_envelope_mm": envelope,
-        "preview_note": "A Preview is for looking at, never evidence. Only `just check <slug>` decides Print-ready.",
-        "parts": parts,
-    }
+    return {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "parts": parts}
 
 
 def _write_listing(config: GateConfig) -> Path:
@@ -92,14 +83,16 @@ def write_site(config: GateConfig) -> Path:
 
 
 class _Handler(SimpleHTTPRequestHandler):
-    config: GateConfig
-
     extensions_map = {
         **SimpleHTTPRequestHandler.extensions_map,
         ".glb": "model/gltf-binary",
         ".js": "text/javascript",
         ".json": "application/json",
     }
+
+    def __init__(self, *args, config: GateConfig, **kwargs) -> None:
+        self.config = config  # set before super().__init__, which handles the request
+        super().__init__(*args, **kwargs)
 
     def end_headers(self) -> None:
         # Refresh-by-hand must show the latest check, never a cached mesh or listing.
@@ -116,8 +109,7 @@ class _Handler(SimpleHTTPRequestHandler):
 
 def serve(config: GateConfig, port: int) -> None:
     """A plain static file server over the build directory, on localhost only. No live reload."""
-    handler_class = type("Handler", (_Handler,), {"config": config})
-    handler = functools.partial(handler_class, directory=str(BUILD_DIR))
+    handler = functools.partial(_Handler, config=config, directory=str(BUILD_DIR))
     with ThreadingHTTPServer(("127.0.0.1", port), handler) as httpd:
         host, bound_port = httpd.server_address[:2]
         url = f"http://{host}:{bound_port}/"

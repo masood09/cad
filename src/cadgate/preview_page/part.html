@@ -32,6 +32,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { fetchListing, showGate } from "./listing.js";
 import { buildPlate, validEnvelope, envelopeWireframe, loadColour, placeOnPlate, saveColour } from "./scene.js";
 const status = document.getElementById("status");
 const stage = document.getElementById("stage");
@@ -42,20 +43,15 @@ document.getElementById("slug").textContent = slug || "(no Part)";
 document.title = `${slug} Preview`;
 
 let part;
-let listing;
 try {
-  const response = await fetch("parts.json", { cache: "no-store" });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  listing = await response.json();
-  part = listing.parts.find((p) => p.slug === slug);
+  part = (await fetchListing()).parts.find((p) => p.slug === slug);
 } catch (error) {
   fail(`Could not read the Part listing (${error.message}).`);
 }
 
 const gate = document.getElementById("gate");
 if (part) {
-  gate.textContent = part.gate.toUpperCase();
-  gate.className = `badge ${part.gate.replace(/\s+/g, "-")}`;
+  showGate(gate, part.gate);
 } else {
   gate.textContent = "UNKNOWN";
   if (!status.textContent.startsWith("Could not")) fail(`No Part named “${slug}” in the listing.`);
@@ -82,7 +78,7 @@ if (part && part.preview.exists) {
 
   // The plate and envelope are drawn at the listing's Build Envelope (gate.toml's printer). The page
   // holds no printer size of its own: without an envelope in the listing it draws neither.
-  const envelope = validEnvelope(listing.build_envelope_mm);
+  const envelope = validEnvelope(part.build_envelope_mm);
   const envelopeToggle = document.getElementById("envelope");
   if (envelope) {
     scene.add(buildPlate([envelope[0], envelope[1]], dark

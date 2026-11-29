@@ -17,6 +17,9 @@ from .shapebuild import BuiltPart
 from .spec import Spec, TIGHTENING_MEANS
 from .views import RenderResult
 
+# Every Report says it, whether or not a Preview was written: a Model must never cite one.
+PREVIEW_NOTE = "A Preview is for looking at, never evidence. The gate did not use it."
+
 STATUS_ORDER = {"PASS": 0, "INCONCLUSIVE": 1, "FAIL": 2}
 
 
@@ -76,6 +79,7 @@ def build_report(
         "renders": [r.to_json() for r in renders],
         "not_checked": config.not_checked,
         "artifacts": artifacts,
+        "preview_note": PREVIEW_NOTE,
         "warnings": [],
     }
     if spec_error is not None:
@@ -153,6 +157,8 @@ def print_summary(report: dict[str, Any], report_path: Path) -> None:
             out.write(f"          reason: {detail['reason']}\n")
 
     out.write(f"  renders: {report['renders_available']} of {len(report['renders'])} Named Views\n")
+    if report["artifacts"].get("preview"):
+        out.write(f"  Preview: {report['artifacts']['preview']} ({report['preview_note']})\n")
     for warning in report["warnings"]:
         out.write(f"  warning: {warning}\n")
     out.write("  not checked: " + "; ".join(report["not_checked"].values()) + "\n")

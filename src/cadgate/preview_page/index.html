@@ -15,11 +15,11 @@
   <ul class="parts" id="parts"><li class="muted">Loading the Part listing…</li></ul>
 </main>
 <script type="module">
+import { fetchListing, showGate } from "./listing.js";
+
 const list = document.getElementById("parts");
 try {
-  const response = await fetch("parts.json", { cache: "no-store" });
-  if (!response.ok) throw new Error(`parts.json: HTTP ${response.status}`);
-  const listing = await response.json();
+  const listing = await fetchListing();
   list.replaceChildren();
   if (listing.parts.length === 0) {
     list.innerHTML = '<li class="muted">No Parts in parts/.</li>';
@@ -31,8 +31,7 @@ try {
     slug.textContent = part.slug;
     if (part.preview.exists) slug.href = `part.html?slug=${encodeURIComponent(part.slug)}`;
     const badge = document.createElement("span");
-    badge.className = `badge ${part.gate.replace(/\s+/g, "-")}`;
-    badge.textContent = part.gate.toUpperCase();
+    showGate(badge, part.gate);
     const preview = document.createElement("span");
     preview.className = "muted";
     preview.textContent = part.preview.exists ? "Preview" : "no Preview";
