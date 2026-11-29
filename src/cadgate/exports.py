@@ -166,7 +166,9 @@ def _read_stl_triangles(path: Path) -> list[tuple[tuple[float, float, float], ..
             for index in range(count):
                 offset = 84 + 50 * index
                 values = struct.unpack("<12fH", data[offset : offset + 50])
-                a, b, c = values[4:7], values[7:10], values[10:13]
+                # A binary STL facet is [normal x3, v1 x3, v2 x3, v3 x3, byteCount]. Reading the
+                # vertices from index 4 shifts every axis by one float and writes a mangled mesh.
+                a, b, c = values[3:6], values[6:9], values[9:12]
                 triangles.append(((a[0], a[1], a[2]), (b[0], b[1], b[2]), (c[0], c[1], c[2])))
             return triangles
 
