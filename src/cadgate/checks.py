@@ -274,7 +274,9 @@ def check_minimum_wall(built: BuiltPart, config: GateConfig, rules: GateRules) -
             },
             approximate=True,
         )
-    detail["offset_volume_mm3"] = _round(_volume(shrunk) or 0.0)
+    volume = _volume(shrunk)
+    # Unknown stays unknown: null in the Report, never a 0.0 that reads as a measurement.
+    detail["offset_volume_mm3"] = None if volume is None else _round(volume)
     return Check("minimum-wall", PASS, detail, approximate=True)
 
 
@@ -284,13 +286,13 @@ def _is_empty(shape: Any) -> bool | None:
         value = is_empty() if callable(is_empty) else is_empty
         if value is not None:
             return bool(value)
-    except Exception:  # noqa: BLE001 — build123d API drift: ask another way below
+    except Exception:  # noqa: BLE001 — a kernel error in is_empty(): ask another way below
         pass
     solids = getattr(shape, "solids", None)
     if callable(solids):
         try:
             return len(list(solids())) == 0
-        except Exception:  # noqa: BLE001 — build123d API drift: emptiness unknown, and reported as such
+        except Exception:  # noqa: BLE001 — a kernel error in solids(): emptiness unknown, reported as such
             return None
     volume = _volume(shape)
     return None if volume is None else volume <= 1e-9
@@ -302,7 +304,7 @@ def _volume(shape: Any) -> float | None:
         return None
     try:
         return float(volume() if callable(volume) else volume)
-    except Exception:  # noqa: BLE001 — build123d API drift: an unknown volume is reported, not raised
+    except Exception:  # noqa: BLE001 — API drift or a kernel error: None, which callers record as unknown
         return None
 
 

@@ -233,7 +233,7 @@ def _render_section(
         half = _lower_half(b3md, shape, box, size, center, cut_z)
         if half is None:
             return RenderResult(
-                view, "skipped", projection="section", reason="no section/intersection API in this build123d version"
+                view, "skipped", projection="section", reason="the section cut produced no shape"
             )
 
         visible, hidden = _project(half, direction, (sum(s * s for s in size) ** 0.5) * 2.5, center, _view_up(direction, up))
@@ -275,15 +275,13 @@ def _lower_half(
 
     try:
         return shape & cutter  # build123d algebra mode
-    except Exception:  # noqa: BLE001 — build123d API drift: try the method form below
-        pass
+    except Exception as exc:  # noqa: BLE001 — build123d API drift: try the method form, else re-raise this
+        algebra_error = exc
     method = getattr(shape, "intersect", None)
-    if callable(method):
-        try:
-            return method(cutter)
-        except Exception:  # noqa: BLE001 — a section that cannot be cut is a skipped render, reported by the caller
-            return None
-    return None
+    if not callable(method):
+        raise algebra_error
+    # A failure here reaches the caller, which skips the render with this error as its reason.
+    return method(cutter)
 
 
 def _rasterise(
