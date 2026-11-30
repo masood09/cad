@@ -15,7 +15,7 @@
   <ul class="parts" id="parts"><li class="muted">Loading the Part listing…</li></ul>
 </main>
 <script type="module">
-import { fetchListing, showGate } from "./listing.js";
+import { fetchListing, showVerdict } from "./listing.js";
 
 const list = document.getElementById("parts");
 try {
@@ -26,12 +26,13 @@ try {
   }
   for (const part of listing.parts) {
     const li = document.createElement("li");
-    const slug = document.createElement(part.preview.exists ? "a" : "span");
+    // Every Part links to its page, which carries its Verdict and says why when it has no Preview.
+    const slug = document.createElement("a");
     slug.className = "slug";
     slug.textContent = part.slug;
-    if (part.preview.exists) slug.href = `part.html?slug=${encodeURIComponent(part.slug)}`;
+    slug.href = `part.html?slug=${encodeURIComponent(part.slug)}`;
     const badge = document.createElement("span");
-    showGate(badge, part.gate);
+    showVerdict(badge, part.gate);
     const preview = document.createElement("span");
     preview.className = "muted";
     preview.textContent = part.preview.exists ? "Preview" : "no Preview";
@@ -42,7 +43,7 @@ try {
   list.innerHTML = "";
   const li = document.createElement("li");
   li.className = "muted";
-  li.textContent = `Could not read the Part listing (${error.message}). Run \`just view\`.`;
+  li.textContent = `${error.message} Run \`just view\`.`;
   list.append(li);
 }
 </script>

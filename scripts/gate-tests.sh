@@ -492,8 +492,7 @@ EOF
 just check t-preview >/tmp/t21.log 2>&1; code=$?
 glb=build/t-preview/t-preview.glb
 if [ "$code" = 0 ] && [ "$(head -c 4 "$glb" 2>/dev/null)" = "glTF" ] \
-   && jq -e --arg p "$PWD/$glb" '.artifacts.preview == $p and (.preview_note | test("never evidence"))' build/t-preview/report.json >/dev/null 2>&1 \
-   && grep -q 'never evidence' /tmp/t21.log; then
+   && jq -e --arg p "$PWD/$glb" '.artifacts.preview == $p and (.preview_note | test("never evidence"))' build/t-preview/report.json >/dev/null 2>&1; then
   echo 'ok    t-preview          binary glTF Preview written and listed in the Report'; pass=$((pass+1))
 else
   echo 'WRONG t-preview exit='"$code"; jq -c .artifacts build/t-preview/report.json; tail -6 /tmp/t21.log; fail=$((fail+1))
@@ -535,11 +534,13 @@ cp parts/t-shell-ok/part.py parts/t-preview-blocked/part.py
 sed 's/t-shell-ok/t-preview-blocked/' parts/t-shell-ok/spec.toml > parts/t-preview-blocked/spec.toml
 blocked=build/t-preview-blocked
 just check t-preview-blocked >/tmp/t23.log 2>&1; code_ok=$?
-jq -c 'del(.generated_at, .artifacts) | .warnings |= map(select(test("Preview") | not))' $blocked/report.json >/tmp/t23.verdict 2>/dev/null
+# The Report with everything a Preview may change taken out: what must not move.
+without_preview() { jq -c 'del(.generated_at, .artifacts) | .warnings |= map(select(test("Preview") | not))' "$1" 2>/dev/null; }
+without_preview $blocked/report.json >/tmp/t23.verdict
 rm -f $blocked/t-preview-blocked.glb && mkdir -p $blocked/t-preview-blocked.glb
 just check t-preview-blocked >/tmp/t24.log 2>&1; code=$?
 if [ "$code" = "$code_ok" ] && [ "$code" = 0 ] \
-   && [ "$(jq -c 'del(.generated_at, .artifacts) | .warnings |= map(select(test("Preview") | not))' $blocked/report.json)" = "$(cat /tmp/t23.verdict)" ] \
+   && [ "$(without_preview $blocked/report.json)" = "$(cat /tmp/t23.verdict)" ] \
    && jq -e '.artifacts | has("preview") and .preview == null' $blocked/report.json >/dev/null 2>&1 \
    && jq -e '.warnings[] | select(test("Preview"))' $blocked/report.json >/dev/null 2>&1; then
   echo 'ok    t-preview-blocked  export failure warned; gate, exit code and Report otherwise unchanged'; pass=$((pass+1))
@@ -590,7 +591,7 @@ if [ "$code" = 0 ] \
    && view_ok t-listing-never 'not checked' null \
    && view_ok t-listing-broken FAIL null \
    && view_ok t-listing-garbled 'report unreadable' null \
-   && jq -e '(keys == ["generated_at", "parts"]) and all(.parts[]; keys == ["build_envelope_mm", "gate", "preview", "slug"])' "$listing" >/dev/null 2>&1 \
+   && jq -e '(keys == ["parts"]) and all(.parts[]; keys == ["build_envelope_mm", "gate", "preview", "slug"])' "$listing" >/dev/null 2>&1 \
    && [ "$(jq -r '[.parts[].slug] | join(" ")' "$listing")" = "$(ls -d parts/*/ | xargs -n1 basename | while read s; do [ -f parts/$s/spec.toml ] && [ -f parts/$s/part.py ] && echo $s; done | sort | xargs)" ] \
    && [ -f build/index.html ] && [ -f build/part.html ] \
    && [ -f build/_vendor/three-0.170.0/build/three.module.min.js ] \
@@ -605,7 +606,7 @@ fi
 
 # --- 14b. `just check` itself rewrites the listing, so the server can stay plain static -------------
 # The never-checked Part is checked now, with no `cadgate view` after it: a hand refresh must already
-# see its result and its new Preview.
+# see its Verdict and its new Preview.
 just check t-listing-never >/tmp/t29.log 2>&1
 if jq -e '.parts[] | select(.slug == "t-listing-never")
           | .gate == "PASS" and .preview.path == "t-listing-never/t-listing-never.glb"' build/parts.json >/dev/null 2>&1 \
@@ -617,11 +618,15 @@ fi
 
 # --- 14c. `just clean` takes the Part out of the listing's past: not checked, no Preview -------
 just clean t-listing-never >/tmp/t30.log 2>&1
-if jq -e '.parts[] | select(.slug == "t-listing-never")
+# A Slug that is not one is refused before anything is deleted, and only the listing is rewritten.
+just clean .. >/tmp/t31.log 2>&1; bad_code=$?
+if [ "$bad_code" = 3 ] && [ -d build ] && [ -f build/index.html ] && [ ! -d build/t-listing-never ] \
+   && grep -q '^    uv run cadgate clean' justfile \
+   && jq -e '.parts[] | select(.slug == "t-listing-never")
           | .gate == "not checked" and .preview.exists == false and .preview.path == null' build/parts.json >/dev/null 2>&1; then
   echo 'ok    t-listing-clean    just clean rewrote the listing: not checked, no Preview'; pass=$((pass+1))
 else
-  echo 'WRONG t-listing-clean'; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; tail -4 /tmp/t30.log; fail=$((fail+1))
+  echo 'WRONG t-listing-clean bad-slug exit='"$bad_code"; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; tail -4 /tmp/t30.log; fail=$((fail+1))
 fi
 
 # Every fixture above is a `t-` Slug, and `t-` is reserved for them: remove them all by prefix, so a

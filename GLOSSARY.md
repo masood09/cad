@@ -26,8 +26,7 @@ _Avoid_: id, filename, title
 
 **Derived Artifact**:
 A regenerable output of a **Part** — a **Print File**, renders, a **Report**, the mesh a
-**Preview** shows. Disposable,
-never hand-edited, and reconstructible by **Regenerate**.
+**Preview** shows. Disposable, never hand-edited, and reconstructible by **Regenerate**.
 _Avoid_: build output, export, asset
 
 **Regenerate**:

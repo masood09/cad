@@ -7,6 +7,7 @@
     cadgate new <slug>              scaffold brief + spec + Part script + Print Log
     cadgate probe                   what this build123d version actually exposes
     cadgate view [--no-serve]       list every Part, then serve the Preview page on localhost
+    cadgate clean <slug>            delete build/<slug>/ and update the Preview page's listing
 
 Exit codes: 0 gate PASS, 1 gate FAIL, 2 gate INCONCLUSIVE, 3 nothing to do (bad slug, no such Part).
 """
@@ -41,16 +42,48 @@ from .views import RenderResult, render_views
 EXIT_PASS, EXIT_FAIL, EXIT_INCONCLUSIVE, EXIT_USAGE = 0, 1, 2, 3
 
 
+# --- the Preview: for looking at, never evidence. Nothing here may move a Verdict or an exit code. ---
+
+
+def _discard_preview(slug: str) -> Path:
+    """Delete this Part's last Preview mesh before the run: a Preview never outlives the run that made it."""
+    preview = preview_path(slug)
+    if preview.is_file():
+        preview.unlink()
+    return preview
+
+
+def _export_preview(built: BuiltPart, preview: Path) -> tuple[str | None, str | None]:
+    """The Preview artifact path and, if the export failed, the Report warning that says so.
+
+    Exported from a copy: build123d's export_gltf turns the shape it is given Y-up and strips its
+    triangulation while it works, and the gate's shape must stay as measured.
+    """
+    try:
+        return str(export_preview(copy.deepcopy(built.shape), preview)), None
+    except Exception as exc:  # noqa: BLE001 — a Preview is never evidence, so it never fails a check
+        return None, (
+            f"Preview mesh not written ({type(exc).__name__}: {exc}). "
+            f"The Preview is never evidence; the Verdict does not depend on it"
+        )
+
+
+def _refresh_listing(config: GateConfig) -> None:
+    """Rewrite the Preview page's Part listing, so a hand refresh never pairs a new mesh with an old
+    Verdict. It is never evidence, so no failure here reaches the exit code."""
+    try:
+        write_listing(config)
+    except Exception as exc:  # noqa: BLE001 — see above
+        print(f"note: Part listing for the Preview page not written ({type(exc).__name__}: {exc})", file=sys.stderr)
+
+
 def gate_one(slug: str, config: GateConfig) -> int:
     slug = valid_slug(slug)
     if not part_dir(slug).exists():
         print(f"no Part named {slug!r} in parts/. Known: {', '.join(all_slugs()) or '(none)'}", file=sys.stderr)
         return EXIT_USAGE
 
-    # A Preview must never outlive the run that made it: if this run's Spec or Part script fails, it has none.
-    preview = preview_path(slug)
-    if preview.is_file():
-        preview.unlink()
+    preview = _discard_preview(slug)
 
     spec_error: Exception | None = None
     spec: Spec | None = None
@@ -83,18 +116,7 @@ def gate_one(slug: str, config: GateConfig) -> int:
     else:
         artifacts["step"] = None
 
-    # Exported beside the STEP, from a copy: build123d's export_gltf turns the shape it is given Y-up
-    # and strips its triangulation while it works, and the gate's shape must stay as measured.
-    artifacts["preview"] = None
-    preview_warning: str | None = None
-    if built is not None:
-        try:
-            artifacts["preview"] = str(export_preview(copy.deepcopy(built.shape), preview))
-        except Exception as exc:  # noqa: BLE001 — a Preview is never evidence, so it never fails a check
-            preview_warning = (
-                f"Preview mesh not written ({type(exc).__name__}: {exc}). "
-                f"The Preview is never evidence; the Verdict does not depend on it"
-            )
+    artifacts["preview"], preview_warning = _export_preview(built, preview) if built is not None else (None, None)
 
     if spec is None:
         # A Spec that cannot be read is itself a gate failure: no expectations, no check.
@@ -119,12 +141,7 @@ def gate_one(slug: str, config: GateConfig) -> int:
     report_file = report_path(slug)
     write_report(report, report_file)
     print_summary(report, report_file)
-    # The Preview page's listing follows every Report, so a hand refresh never pairs a new mesh with
-    # an old gate badge. It is never evidence, so failing to write it never touches the exit code.
-    try:
-        write_listing(config)
-    except OSError as exc:
-        print(f"note: Part listing for the Preview page not written ({exc})", file=sys.stderr)
+    _refresh_listing(config)
 
     if spec is not None and spec.frozen and report["gate"] != "PASS":
         print(
@@ -195,6 +212,15 @@ def cmd_new(args: argparse.Namespace, config: GateConfig) -> int:
     (target / "print-log.md").write_text(_PRINT_LOG_TEMPLATE.format(slug=slug))
     print(f"created parts/{slug}/ — brief.md, spec.toml, part.py, print-log.md")
     print("Next: fill in brief.md and get the Brief reviewed. No gate runs before that approval.")
+    return EXIT_PASS
+
+
+def cmd_clean(args: argparse.Namespace, config: GateConfig) -> int:
+    # The Slug was validated in main(), so this can only ever be a directory directly under build/.
+    target = build_dir(args.slug)
+    shutil.rmtree(target, ignore_errors=True)
+    _refresh_listing(config)
+    print(f"removed {target}. Regenerate with `just check {args.slug}`")
     return EXIT_PASS
 
 
@@ -348,6 +374,9 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("probe", help="report what this build123d version exposes")
 
+    clean = sub.add_parser("clean", help="delete build/<slug>/ and update the Preview page's listing")
+    clean.add_argument("slug")
+
     view = sub.add_parser("view", help="list every Part and serve its Preview page (never evidence)")
     view.add_argument("--no-serve", action="store_true", help="write the listing and exit")
     view.add_argument("--port", type=int, default=8765, help="localhost port (default 8765)")
@@ -377,6 +406,8 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_new(args, config)
     if args.command == "view":
         return cmd_view(args, config)
+    if args.command == "clean":
+        return cmd_clean(args, config)
     if args.command == "probe":
         return cmd_probe(args)
     return EXIT_USAGE

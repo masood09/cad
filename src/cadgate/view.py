@@ -14,13 +14,12 @@ import os
 import shutil
 import threading
 import webbrowser
-from datetime import datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from .config import GateConfig
 from .paths import BUILD_DIR, all_slugs, preview_path, report_path
-from .report import STATUS_ORDER
+from .report import VERDICT_ORDER
 
 PREVIEW_PAGE_DIR = Path(__file__).parent / "preview_page"
 LISTING_NAME = "parts.json"
@@ -29,8 +28,9 @@ NEVER_CHECKED = "not checked"
 REPORT_UNREADABLE = "report unreadable"
 
 
-def _last_gate(slug: str) -> str:
-    """The Verdict in this Part's last Report, or "not checked" if it has none."""
+def _last_verdict(slug: str) -> str:
+    """The Verdict in this Part's last Report: "not checked" if it has none, "report unreadable" if it
+    has one that cannot be read or carries no Verdict."""
     report = report_path(slug)
     if not report.is_file():
         return NEVER_CHECKED
@@ -39,7 +39,7 @@ def _last_gate(slug: str) -> str:
     except (OSError, ValueError):
         return REPORT_UNREADABLE
     gate = parsed.get("gate") if isinstance(parsed, dict) else None
-    return gate if gate in STATUS_ORDER else REPORT_UNREADABLE
+    return gate if gate in VERDICT_ORDER else REPORT_UNREADABLE
 
 
 def build_listing(config: GateConfig) -> dict:
@@ -53,12 +53,12 @@ def build_listing(config: GateConfig) -> dict:
         parts.append(
             {
                 "slug": slug,
-                "gate": _last_gate(slug),
+                "gate": _last_verdict(slug),
                 "preview": {"exists": path is not None, "path": path},
                 "build_envelope_mm": envelope,
             }
         )
-    return {"generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "parts": parts}
+    return {"parts": parts}
 
 
 def write_listing(config: GateConfig) -> Path:

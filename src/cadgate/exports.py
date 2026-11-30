@@ -96,7 +96,14 @@ def export_preview(shape: Any, path: Path) -> Path:
     """The Preview mesh: a binary glTF (GLB) for a browser to shade. For looking at, never evidence."""
     path.parent.mkdir(parents=True, exist_ok=True)
     # build123d's export_gltf reports a file it cannot create by returning False, not by raising.
-    if not b3md.export_gltf(shape, str(path), binary=True) or not path.is_file():
+    written = False
+    try:
+        written = bool(b3md.export_gltf(shape, str(path), binary=True)) and path.is_file()
+    finally:
+        # A half-written mesh would still be listed as a Preview: a failed export leaves nothing behind.
+        if not written and path.is_file():
+            path.unlink()
+    if not written:
         raise ExportError(f"Preview: build123d.export_gltf could not write {path}")
     return path
 

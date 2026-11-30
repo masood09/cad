@@ -37,8 +37,7 @@ view: ## list every Part, then serve its Preview on localhost (never evidence; r
     uv run cadgate view
 
 clean slug: ## delete build/<slug>/ — Derived Artifacts are disposable, Regenerate instead of editing
-    rm -rf build/{{slug}}
-    @uv run cadgate view --no-serve >/dev/null  # the Preview page's listing: now "not checked", no Preview
+    uv run cadgate clean {{slug}}
 
 gate-tests: ## the gate's own decision tests (temporary t-* Parts, removed afterwards)
     scripts/gate-tests.sh

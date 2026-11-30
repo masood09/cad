@@ -32,7 +32,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { fetchListing, showGate } from "./listing.js";
+import { fetchListing, showVerdict } from "./listing.js";
 import { buildPlate, validEnvelope, envelopeWireframe, loadColour, placeOnPlate, saveColour } from "./scene.js";
 const status = document.getElementById("status");
 const stage = document.getElementById("stage");
@@ -43,18 +43,20 @@ document.getElementById("slug").textContent = slug || "(no Part)";
 document.title = `${slug} Preview`;
 
 let part;
+let listingRead = true;
 try {
   part = (await fetchListing()).parts.find((p) => p.slug === slug);
 } catch (error) {
-  fail(`Could not read the Part listing (${error.message}).`);
+  listingRead = false;
+  fail(error.message);
 }
 
-const gate = document.getElementById("gate");
+const verdict = document.getElementById("gate");
 if (part) {
-  showGate(gate, part.gate);
+  showVerdict(verdict, part.gate);
 } else {
-  gate.textContent = "UNKNOWN";
-  if (!status.textContent.startsWith("Could not")) fail(`No Part named “${slug}” in the listing.`);
+  verdict.hidden = true; // no listing entry, so no Verdict to show, and nothing that looks like one
+  if (listingRead) fail(`No Part named “${slug}” in the listing.`);
 }
 
 if (part && !part.preview.exists) fail("no Preview: this Part has no mesh. Run `just check` on it; a Part script that fails leaves none.");

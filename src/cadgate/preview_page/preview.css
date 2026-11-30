@@ -42,6 +42,7 @@ ul.parts li {
   display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 700;
   letter-spacing: 0.03em; color: #fff; background: var(--unchecked);
 }
+.badge[hidden] { display: none; }
 .badge.PASS { background: var(--pass); }
 .badge.FAIL { background: var(--fail); }
 .badge.INCONCLUSIVE { background: var(--inconclusive); }
