@@ -14,8 +14,11 @@ export async function fetchListing() {
   }
 }
 
-/** Show a Part's Verdict, or "not checked" / "report unreadable", on a badge element; its CSS class follows it. */
-export function showVerdict(badge, verdict) {
-  badge.textContent = verdict.toUpperCase();
-  badge.className = `badge ${verdict.replace(/\s+/g, "-")}`;
+/**
+ * Show a listing entry's `gate` on a badge element: a Verdict (PASS / FAIL / INCONCLUSIVE), or
+ * "not checked" / "report unreadable" when there is none. Its CSS class follows the value.
+ */
+export function showGateBadge(badge, gate) {
+  badge.textContent = gate.toUpperCase();
+  badge.className = `badge ${gate.replace(/\s+/g, "-")}`;
 }

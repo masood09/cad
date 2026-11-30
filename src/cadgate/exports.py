@@ -95,7 +95,9 @@ def export_stl(shape: Any, path: Path) -> Path:
 def export_preview(shape: Any, path: Path) -> Path:
     """The Preview mesh: a binary glTF (GLB) for a browser to shade. For looking at, never evidence."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    # build123d's export_gltf reports a file it cannot create by returning False, not by raising.
+    # Called directly rather than through _export's name probing: export_gltf reports a file it cannot
+    # create by returning False, not by raising, and a failure must also take its half-written file
+    # with it. It is present in build123d 0.13.0; if it goes, the Report says so in a warning.
     written = False
     try:
         written = bool(b3md.export_gltf(shape, str(path), binary=True)) and path.is_file()

@@ -608,25 +608,37 @@ fi
 # The never-checked Part is checked now, with no `cadgate view` after it: a hand refresh must already
 # see its Verdict and its new Preview.
 just check t-listing-never >/tmp/t29.log 2>&1
+# Then the server itself: once it is up, it serves parts.json exactly as it is on disk. A sentinel
+# written behind its back must come back unchanged, so no request ever rewrites the listing.
+port=$(uv run python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+BROWSER=true uv run cadgate view --port "$port" >/tmp/t32.log 2>&1 & server=$!
+for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/" >/dev/null 2>&1 && break; sleep 0.2; done
+cp build/parts.json /tmp/t-parts.json
+echo '{"sentinel": true, "parts": []}' > build/parts.json
+served=$(curl -sf "http://127.0.0.1:$port/parts.json")
+kill "$server" 2>/dev/null; wait "$server" 2>/dev/null
+cp /tmp/t-parts.json build/parts.json
 if jq -e '.parts[] | select(.slug == "t-listing-never")
           | .gate == "PASS" and .preview.path == "t-listing-never/t-listing-never.glb"' build/parts.json >/dev/null 2>&1 \
-   && ! grep -q 'def do_GET' src/cadgate/view.py; then
-  echo 'ok    t-listing-check    just check rewrote the listing; the server stays plain static'; pass=$((pass+1))
+   && [ "$(echo "$served" | jq -c . 2>/dev/null)" = '{"sentinel":true,"parts":[]}' ]; then
+  echo 'ok    t-listing-check    just check rewrote the listing; the server serves it as it is on disk'; pass=$((pass+1))
 else
-  echo 'WRONG t-listing-check'; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; fail=$((fail+1))
+  echo 'WRONG t-listing-check served='"$served"; tail -3 /tmp/t32.log; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; fail=$((fail+1))
 fi
 
 # --- 14c. `just clean` takes the Part out of the listing's past: not checked, no Preview -------
 just clean t-listing-never >/tmp/t30.log 2>&1
-# A Slug that is not one is refused before anything is deleted, and only the listing is rewritten.
+# Cleaning it again says there was nothing to remove rather than claiming a deletion.
+just clean t-listing-never >/tmp/t30b.log 2>&1; again_code=$?
+# A Slug that is not one is refused (exit 3) before anything is deleted; `rm` on `build/..` would exit 1.
 just clean .. >/tmp/t31.log 2>&1; bad_code=$?
 if [ "$bad_code" = 3 ] && [ -d build ] && [ -f build/index.html ] && [ ! -d build/t-listing-never ] \
-   && grep -q '^    uv run cadgate clean' justfile \
+   && grep -q '^removed ' /tmp/t30.log && [ "$again_code" = 0 ] && grep -q 'nothing to remove' /tmp/t30b.log \
    && jq -e '.parts[] | select(.slug == "t-listing-never")
           | .gate == "not checked" and .preview.exists == false and .preview.path == null' build/parts.json >/dev/null 2>&1; then
   echo 'ok    t-listing-clean    just clean rewrote the listing: not checked, no Preview'; pass=$((pass+1))
 else
-  echo 'WRONG t-listing-clean bad-slug exit='"$bad_code"; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; tail -4 /tmp/t30.log; fail=$((fail+1))
+  echo 'WRONG t-listing-clean bad-slug exit='"$bad_code"; cat /tmp/t30.log /tmp/t30b.log; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; tail -4 /tmp/t30.log; fail=$((fail+1))
 fi
 
 # Every fixture above is a `t-` Slug, and `t-` is reserved for them: remove them all by prefix, so a

@@ -32,7 +32,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { fetchListing, showVerdict } from "./listing.js";
+import { fetchListing, showGateBadge } from "./listing.js";
 import { buildPlate, validEnvelope, envelopeWireframe, loadColour, placeOnPlate, saveColour } from "./scene.js";
 const status = document.getElementById("status");
 const stage = document.getElementById("stage");
@@ -53,7 +53,7 @@ try {
 
 const verdict = document.getElementById("gate");
 if (part) {
-  showVerdict(verdict, part.gate);
+  showGateBadge(verdict, part.gate);
 } else {
   verdict.hidden = true; // no listing entry, so no Verdict to show, and nothing that looks like one
   if (listingRead) fail(`No Part named “${slug}” in the listing.`);

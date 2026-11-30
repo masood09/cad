@@ -74,6 +74,11 @@ looking at, never evidence: neither the **Check Gate** nor a **Model**'s review 
 it is not a **Named View**.
 _Avoid_: render, viewer, 3D view, visualisation
 
+**Part listing**:
+Every **Part** in the repo with its last **Verdict** (or that it has none) and whether it has a
+**Preview**: what the **Preview** page reads. Like a **Preview**, never evidence.
+_Avoid_: index, manifest, catalogue
+
 **Spec Tolerance**:
 How far a measured value may depart from the **Spec** before a **Check Gate** check fails.
 _Avoid_: tolerance, slack, accuracy

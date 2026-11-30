@@ -45,12 +45,10 @@ EXIT_PASS, EXIT_FAIL, EXIT_INCONCLUSIVE, EXIT_USAGE = 0, 1, 2, 3
 # --- the Preview: for looking at, never evidence. Nothing here may move a Verdict or an exit code. ---
 
 
-def _discard_preview(slug: str) -> Path:
-    """Delete this Part's last Preview mesh before the run: a Preview never outlives the run that made it."""
-    preview = preview_path(slug)
+def _discard_preview(preview: Path) -> None:
+    """Delete the last Preview mesh before the run: a Preview never outlives the run that made it."""
     if preview.is_file():
         preview.unlink()
-    return preview
 
 
 def _export_preview(built: BuiltPart, preview: Path) -> tuple[str | None, str | None]:
@@ -83,7 +81,8 @@ def gate_one(slug: str, config: GateConfig) -> int:
         print(f"no Part named {slug!r} in parts/. Known: {', '.join(all_slugs()) or '(none)'}", file=sys.stderr)
         return EXIT_USAGE
 
-    preview = _discard_preview(slug)
+    preview = preview_path(slug)
+    _discard_preview(preview)
 
     spec_error: Exception | None = None
     spec: Spec | None = None
@@ -116,27 +115,21 @@ def gate_one(slug: str, config: GateConfig) -> int:
     else:
         artifacts["step"] = None
 
-    artifacts["preview"], preview_warning = _export_preview(built, preview) if built is not None else (None, None)
+    artifacts["preview"], preview_warning = (None, None) if built is None else _export_preview(built, preview)
 
-    if spec is None:
-        # A Spec that cannot be read is itself a gate failure: no expectations, no check.
-        spec_placeholder = Spec(
-            slug=slug,
-            dimensions={},
-            orientation_name="upright",
-            rotation_deg=(0.0, 0.0, 0.0),
-            interface_export={},
-            interface_imports=[],
-            gate_overrides={},
-            path=part_dir(slug) / "spec.toml",
-            frozen=False,
-        )
-        report = build_report(spec_placeholder, config, checks, built, renders, artifacts, spec_error)
-    else:
-        report = build_report(spec, config, checks, built, renders, artifacts, spec_error)
-
-    if preview_warning is not None:
-        report["warnings"].append(preview_warning)
+    # A Spec that cannot be read is itself a gate failure: no expectations, no check.
+    report_spec = spec if spec is not None else Spec(
+        slug=slug,
+        dimensions={},
+        orientation_name="upright",
+        rotation_deg=(0.0, 0.0, 0.0),
+        interface_export={},
+        interface_imports=[],
+        gate_overrides={},
+        path=part_dir(slug) / "spec.toml",
+        frozen=False,
+    )
+    report = build_report(report_spec, config, checks, built, renders, artifacts, spec_error, preview_warning)
 
     report_file = report_path(slug)
     write_report(report, report_file)
@@ -218,9 +211,12 @@ def cmd_new(args: argparse.Namespace, config: GateConfig) -> int:
 def cmd_clean(args: argparse.Namespace, config: GateConfig) -> int:
     # The Slug was validated in main(), so this can only ever be a directory directly under build/.
     target = build_dir(args.slug)
-    shutil.rmtree(target, ignore_errors=True)
+    if target.exists():
+        shutil.rmtree(target)
+        print(f"removed {target}. Regenerate with `just check {args.slug}`")
+    else:
+        print(f"nothing to remove: {target} does not exist")
     _refresh_listing(config)
-    print(f"removed {target}. Regenerate with `just check {args.slug}`")
     return EXIT_PASS
 
 

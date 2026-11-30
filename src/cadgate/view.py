@@ -19,7 +19,7 @@ from pathlib import Path
 
 from .config import GateConfig
 from .paths import BUILD_DIR, all_slugs, preview_path, report_path
-from .report import VERDICT_ORDER
+from .report import VERDICTS
 
 PREVIEW_PAGE_DIR = Path(__file__).parent / "preview_page"
 LISTING_NAME = "parts.json"
@@ -28,9 +28,9 @@ NEVER_CHECKED = "not checked"
 REPORT_UNREADABLE = "report unreadable"
 
 
-def _last_verdict(slug: str) -> str:
-    """The Verdict in this Part's last Report: "not checked" if it has none, "report unreadable" if it
-    has one that cannot be read or carries no Verdict."""
+def _gate_badge(slug: str) -> str:
+    """What the Part listing shows for this Part's gate: the Verdict in its last Report, or, when there
+    is no Verdict to show, "not checked" (no Report) or "report unreadable" (a Report without one)."""
     report = report_path(slug)
     if not report.is_file():
         return NEVER_CHECKED
@@ -39,7 +39,7 @@ def _last_verdict(slug: str) -> str:
     except (OSError, ValueError):
         return REPORT_UNREADABLE
     gate = parsed.get("gate") if isinstance(parsed, dict) else None
-    return gate if gate in VERDICT_ORDER else REPORT_UNREADABLE
+    return gate if gate in VERDICTS else REPORT_UNREADABLE
 
 
 def build_listing(config: GateConfig) -> dict:
@@ -53,7 +53,7 @@ def build_listing(config: GateConfig) -> dict:
         parts.append(
             {
                 "slug": slug,
-                "gate": _last_verdict(slug),
+                "gate": _gate_badge(slug),
                 "preview": {"exists": path is not None, "path": path},
                 "build_envelope_mm": envelope,
             }

@@ -22,6 +22,7 @@ PREVIEW_NOTE = "A Preview is for looking at, never evidence. The gate did not us
 
 # Every Verdict, mildest first.
 VERDICT_ORDER = {"PASS": 0, "INCONCLUSIVE": 1, "FAIL": 2}
+VERDICTS = frozenset(VERDICT_ORDER)
 
 
 def build_report(
@@ -32,6 +33,7 @@ def build_report(
     renders: list[RenderResult],
     artifacts: dict[str, str | None],
     spec_error: Exception | None,
+    preview_warning: str | None = None,
 ) -> dict[str, Any]:
     status = "FAIL" if spec_error is not None else gate_status(checks)
 
@@ -111,6 +113,8 @@ def build_report(
         report["warnings"].append(
             f"{len(skipped)} Named View(s) not rendered: " + ", ".join(r.view for r in skipped)
         )
+    if preview_warning is not None:
+        report["warnings"].append(preview_warning)  # never evidence, so a warning and nothing more
     report["renders_available"] = len(rendered)
     return report
 

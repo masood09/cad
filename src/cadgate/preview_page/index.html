@@ -15,7 +15,7 @@
   <ul class="parts" id="parts"><li class="muted">Loading the Part listing…</li></ul>
 </main>
 <script type="module">
-import { fetchListing, showVerdict } from "./listing.js";
+import { fetchListing, showGateBadge } from "./listing.js";
 
 const list = document.getElementById("parts");
 try {
@@ -32,7 +32,7 @@ try {
     slug.textContent = part.slug;
     slug.href = `part.html?slug=${encodeURIComponent(part.slug)}`;
     const badge = document.createElement("span");
-    showVerdict(badge, part.gate);
+    showGateBadge(badge, part.gate);
     const preview = document.createElement("span");
     preview.className = "muted";
     preview.textContent = part.preview.exists ? "Preview" : "no Preview";
