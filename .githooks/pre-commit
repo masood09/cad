@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Installed by `just hooks`. Fast checks only: ruff and the glossary lint on what is being
+# committed. The gate's decision tests take minutes, so they run in CI (.github/workflows/check.yml).
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+run() { if command -v ruff >/dev/null 2>&1; then "$@"; else nix develop --quiet -c "$@"; fi; }
+run ruff check src scripts
+run uv run python scripts/glossary-lint.py --staged

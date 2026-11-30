@@ -34,6 +34,8 @@ just print-file <slug>    # the Print File (3MF). Yours to run, not the Model's
 just stl <slug>           # opt-in STL for a non-Bambu slicer
 just view                 # every Part's Verdict + its shaded Preview on a plate grid, on localhost. Never evidence
 just probe                # what this build123d build actually exposes
+just lint                 # ruff + the glossary lint (CI runs it with just gate-tests)
+just hooks                # run the lint on every commit in this clone
 just clean <slug>         # throw away build/<slug>/ — Regenerate instead of editing it
 ```
 
