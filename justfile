@@ -41,3 +41,15 @@ clean slug: ## delete build/<slug>/ — Derived Artifacts are disposable, Regene
 
 gate-tests: ## the gate's own decision tests (temporary t-* Parts, removed afterwards)
     scripts/gate-tests.sh
+
+lint base="origin/main": ## ruff; GLOSSARY.md's Avoid phrases (and a few distinctive words) in lines added since `base`; no `rm` of a recipe argument; the lint's tests
+    ruff check src scripts
+    uv run python scripts/glossary-lint.py --base {{base}}
+    @scripts/recipe-lint.sh justfile
+    scripts/lint-tests.sh
+
+lint-staged: ## what the pre-commit hook runs: `just lint`'s checks on what is staged
+    scripts/lint-staged.sh
+
+hooks: ## run `just lint-staged` on every commit (sets this clone's core.hooksPath)
+    git config core.hooksPath .githooks

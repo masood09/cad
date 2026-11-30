@@ -21,3 +21,8 @@ and X11/OpenGL for any interactive use).
 The Python environment is reproducible through `uv.lock`, not through Nix. A dependency
 upgrade is a `uv lock` change with a visible diff, and the OCP version is pinned by build123d's
 own metadata rather than by nixpkgs.
+
+**2026-11-29, ruff is the exception.** The linter comes from nixpkgs in the dev shell, pinned by
+`flake.lock`: PyPI's ruff wheel is a dynamically linked binary that NixOS will not run. It is a tool
+the repo is checked with, not a dependency the Part scripts import, so `uv.lock` still pins
+everything the gate runs.

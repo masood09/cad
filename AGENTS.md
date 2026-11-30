@@ -14,6 +14,12 @@ Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-
 
 Single-context: `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/agents/domain.md`.
 
+## Checks
+
+`just lint` (ruff, the glossary lint, the recipe check and their tests) and `just gate-tests` are the
+guardrails, run by CI on every pull request and on main; `just hooks` runs `just lint-staged` on each
+commit. Reviewing a diff: `CODING_STANDARDS.md`.
+
 ## The Part loop
 
 A **Part** is `parts/<slug>/{part.py, spec.toml, brief.md, print-log.md}`. The Python script is

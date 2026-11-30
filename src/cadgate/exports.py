@@ -63,6 +63,8 @@ def _candidates(name: str, shape: Any) -> list[tuple[str, Callable[..., Any]]]:
 
 
 def _export(shape: Any, path: Path, names: tuple[str, ...], label: str) -> Path:
+    # build/<slug>/ exists only once the Part has been checked; `just stl` may come first.
+    path.parent.mkdir(parents=True, exist_ok=True)
     tried: list[str] = []
     for name in names:
         for description, fn in _candidates(name, shape):
@@ -72,7 +74,7 @@ def _export(shape: Any, path: Path, names: tuple[str, ...], label: str) -> Path:
                     fn(*args)
                 except TypeError:
                     continue
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 — recorded in `tried`; the next exporter candidate gets its turn
                     tried.append(f"{description}{args}: {type(exc).__name__}: {exc}")
                     break
                 else:

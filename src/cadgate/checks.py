@@ -18,7 +18,7 @@ import signal
 from dataclasses import dataclass, field
 from typing import Any
 
-from .config import GateConfig
+from .config import GateConfig, GateRules
 from .shapebuild import BuiltPart
 from .spec import Spec
 
@@ -97,7 +97,7 @@ def check_solid_valid(built: BuiltPart) -> Check:
         validity = getattr(solid, "is_valid", None)
         try:
             value = validity() if callable(validity) else validity
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — a kernel error in is_valid() is a problem the Report names, not a crash
             problems.append(f"solid {index}: is_valid() raised {exc}")
             continue
         if value is None:
@@ -199,7 +199,7 @@ def _offset_result(b3md: Any, shape: Any, distance: float) -> tuple[str, Any, st
     reason) or ("error", None, reason)."""
     try:
         result = b3md.offset(shape, -distance)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — any kernel failure is classified below as vanished or error, never a crash
         message = str(exc).strip()
         if any(mark in message.lower() for mark in _NULL_RESULT_MARKS):
             return ("vanished", None, f"the kernel produced no shape at all: {message}")
@@ -274,7 +274,9 @@ def check_minimum_wall(built: BuiltPart, config: GateConfig, rules: GateRules) -
             },
             approximate=True,
         )
-    detail["offset_volume_mm3"] = _round(_volume(shrunk) or 0.0)
+    volume = _volume(shrunk)
+    # Unknown stays unknown: null in the Report, never a 0.0 that reads as a measurement.
+    detail["offset_volume_mm3"] = None if volume is None else _round(volume)
     return Check("minimum-wall", PASS, detail, approximate=True)
 
 
@@ -284,13 +286,13 @@ def _is_empty(shape: Any) -> bool | None:
         value = is_empty() if callable(is_empty) else is_empty
         if value is not None:
             return bool(value)
-    except Exception:
+    except Exception:  # noqa: BLE001 — a kernel error in is_empty(): ask another way below
         pass
     solids = getattr(shape, "solids", None)
     if callable(solids):
         try:
             return len(list(solids())) == 0
-        except Exception:
+        except Exception:  # noqa: BLE001 — a kernel error in solids(): emptiness unknown, reported as such
             return None
     volume = _volume(shape)
     return None if volume is None else volume <= 1e-9
@@ -302,7 +304,7 @@ def _volume(shape: Any) -> float | None:
         return None
     try:
         return float(volume() if callable(volume) else volume)
-    except Exception:
+    except Exception:  # noqa: BLE001 — API drift or a kernel error: None, which callers record as unknown
         return None
 
 

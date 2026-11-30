@@ -42,6 +42,7 @@
           pkgs.librsvg # rsvg-convert: SVG -> PNG for the Named View renders
           pkgs.just # the gate commands the Model is required to run
           pkgs.jq # reading report.json from a terminal or a script
+          pkgs.ruff # lint: `just lint`, run by CI and the pre-commit hook
           pkgs.git
         ];
 

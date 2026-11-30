@@ -1,0 +1,38 @@
+# The guardrail: every push to main and every pull request runs ruff, the glossary lint and the
+# gate's own decision tests, in the same Nix dev shell a human or a Model uses locally.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the glossary lint diffs against the merge-base
+      - uses: cachix/install-nix-action@v31
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ runner.os }}-${{ hashFiles('uv.lock') }}
+      - name: Build the environment from uv.lock
+        run: nix develop -c uv sync --frozen
+      - name: Lint
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        # A pull request lints what it adds to its base. A push to main lints what the push added,
+        # unless there is no usable previous commit (a first push, or a force-push past it): then
+        # the last commit alone.
+        run: |
+          if [ -n "$BASE_REF" ]; then base="origin/$BASE_REF"
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base="$BEFORE"
+          else base="HEAD~1"; fi
+          nix develop -c just lint "$base"
+      - name: Gate decision tests
+        run: nix develop -c just gate-tests
