@@ -502,7 +502,7 @@ fi
 # --- 13b. a Part whose script now fails leaves no Preview at all, not the stale one ------
 cat > parts/t-preview/part.py <<'EOF'
 def model(dimensions):
-    raise RuntimeError("this Part no longer builds")
+    raise RuntimeError("this Part script fails on purpose")
 EOF
 just check t-preview >/tmp/t22.log 2>&1; code=$?
 if [ "$code" = 1 ] && [ ! -e "$glb" ] \
@@ -510,6 +510,21 @@ if [ "$code" = 1 ] && [ ! -e "$glb" ] \
   echo 'ok    t-preview-stale    failed script: old GLB deleted, Preview artifact null'; pass=$((pass+1))
 else
   echo 'WRONG t-preview-stale exit='"$code"; ls -l "$glb"; jq -c .artifacts build/t-preview/report.json; fail=$((fail+1))
+fi
+
+# --- 13b2. a Spec that cannot be read leaves no Preview either -----------------------------
+printf 'from build123d import Box\n\ndef model(dimensions):\n    return Box(30, 20, 10)\n' > parts/t-preview/part.py
+just check t-preview >/tmp/t22b.log 2>&1
+had_glb=$([ -f "$glb" ] && echo yes || echo no)
+cp parts/t-preview/spec.toml /tmp/t-preview-spec.toml
+echo 'this is = not [ toml' > parts/t-preview/spec.toml
+just check t-preview >/tmp/t22c.log 2>&1; code=$?
+cp /tmp/t-preview-spec.toml parts/t-preview/spec.toml
+if [ "$had_glb" = yes ] && [ "$code" = 1 ] && [ ! -e "$glb" ] \
+   && jq -e '.artifacts | has("preview") and .preview == null' build/t-preview/report.json >/dev/null 2>&1; then
+  echo 'ok    t-preview-badspec  unreadable Spec: old GLB deleted, Preview artifact null'; pass=$((pass+1))
+else
+  echo 'WRONG t-preview-badspec had_glb='"$had_glb"' exit='"$code"; ls -l "$glb"; jq -c .artifacts build/t-preview/report.json; tail -4 /tmp/t22c.log; fail=$((fail+1))
 fi
 
 # --- 13c. a failed Preview export is a warning, and never moves the verdict --------------
@@ -598,6 +613,15 @@ if jq -e '.parts[] | select(.slug == "t-listing-never")
   echo 'ok    t-listing-check    just check rewrote the listing; the server stays plain static'; pass=$((pass+1))
 else
   echo 'WRONG t-listing-check'; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; fail=$((fail+1))
+fi
+
+# --- 14c. `just clean` takes the Part out of the listing's past: not checked, no Preview -------
+just clean t-listing-never >/tmp/t30.log 2>&1
+if jq -e '.parts[] | select(.slug == "t-listing-never")
+          | .gate == "not checked" and .preview.exists == false and .preview.path == null' build/parts.json >/dev/null 2>&1; then
+  echo 'ok    t-listing-clean    just clean rewrote the listing: not checked, no Preview'; pass=$((pass+1))
+else
+  echo 'WRONG t-listing-clean'; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; tail -4 /tmp/t30.log; fail=$((fail+1))
 fi
 
 # Every fixture above is a `t-` Slug, and `t-` is reserved for them: remove them all by prefix, so a

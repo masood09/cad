@@ -47,7 +47,7 @@ def gate_one(slug: str, config: GateConfig) -> int:
         print(f"no Part named {slug!r} in parts/. Known: {', '.join(all_slugs()) or '(none)'}", file=sys.stderr)
         return EXIT_USAGE
 
-    # A Preview must never outlive the run that made it: if this Part no longer builds, it has none.
+    # A Preview must never outlive the run that made it: if this run's Spec or Part script fails, it has none.
     preview = preview_path(slug)
     if preview.is_file():
         preview.unlink()
@@ -116,8 +116,9 @@ def gate_one(slug: str, config: GateConfig) -> int:
     if preview_warning is not None:
         report["warnings"].append(preview_warning)
 
-    write_report(report, report_path(slug))
-    print_summary(report, report_path(slug))
+    report_file = report_path(slug)
+    write_report(report, report_file)
+    print_summary(report, report_file)
     # The Preview page's listing follows every Report, so a hand refresh never pairs a new mesh with
     # an old gate badge. It is never evidence, so failing to write it never touches the exit code.
     try:

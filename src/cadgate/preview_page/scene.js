@@ -40,7 +40,7 @@ function rulings(half, step) {
 }
 
 /**
- * The plate: a surface the size of the envelope's footprint at Z=0, ruled every 10 mm.
+ * The plate: a surface spanning the envelope's footprint at Z=0, ruled every 10 mm.
  * The surface is pushed back in depth (polygonOffset) rather than moved down, so the rulings and
  * the Part's bottom face sit exactly at Z=0 and still draw cleanly over it.
  */

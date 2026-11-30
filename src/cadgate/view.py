@@ -20,13 +20,13 @@ from pathlib import Path
 
 from .config import GateConfig
 from .paths import BUILD_DIR, all_slugs, preview_path, report_path
+from .report import STATUS_ORDER
 
 PREVIEW_PAGE_DIR = Path(__file__).parent / "preview_page"
 LISTING_NAME = "parts.json"
 NEVER_CHECKED = "not checked"
 # A Report exists but cannot be read: the Part was checked, so this is never shown as "not checked".
 REPORT_UNREADABLE = "report unreadable"
-GATE_RESULTS = ("PASS", "FAIL", "INCONCLUSIVE")
 
 
 def _last_gate(slug: str) -> str:
@@ -39,7 +39,7 @@ def _last_gate(slug: str) -> str:
     except (OSError, ValueError):
         return REPORT_UNREADABLE
     gate = parsed.get("gate") if isinstance(parsed, dict) else None
-    return gate if gate in GATE_RESULTS else REPORT_UNREADABLE
+    return gate if gate in STATUS_ORDER else REPORT_UNREADABLE
 
 
 def build_listing(config: GateConfig) -> dict:

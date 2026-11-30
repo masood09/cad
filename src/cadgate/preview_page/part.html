@@ -23,7 +23,7 @@
   <span class="muted">Preview: for looking at, never evidence. The gate result above is the only verdict.</span>
 </div>
 <div class="scene-bar">
-  <label><input type="checkbox" id="envelope" disabled> Build Envelope <span class="muted" id="envelope-size"></span></label>
+  <label><input type="checkbox" id="envelope" disabled> Build Envelope <span class="muted" id="envelope-mm"></span></label>
   <label>Colour <input type="color" id="colour" disabled></label>
   <span class="muted">Colour is only remembered in this browser; it is not part of the Spec.</span>
 </div>
@@ -77,7 +77,7 @@ if (part && part.preview.exists) {
   scene.add(fill);
 
   // The plate and envelope are drawn at the listing's Build Envelope (gate.toml's printer). The page
-  // holds no printer size of its own: without an envelope in the listing it draws neither.
+  // holds no printer numbers of its own: without an envelope in the listing it draws neither.
   const envelope = validEnvelope(part.build_envelope_mm);
   const envelopeToggle = document.getElementById("envelope");
   if (envelope) {
@@ -86,12 +86,12 @@ if (part && part.preview.exists) {
       : { surface: 0xdcdad3, line: 0xc4c1b8, border: 0x8f8c84 }));
     const wireframe = envelopeWireframe(envelope, dark ? 0x7fa7d9 : 0x2f5f9e);
     scene.add(wireframe);
-    document.getElementById("envelope-size").textContent = `(${envelope.join(" × ")} mm)`;
+    document.getElementById("envelope-mm").textContent = `(${envelope.join(" × ")} mm)`;
     envelopeToggle.checked = false; // off by default, even if the browser restored the checkbox
     envelopeToggle.disabled = false;
     envelopeToggle.addEventListener("change", () => { wireframe.visible = envelopeToggle.checked; });
   } else {
-    document.getElementById("envelope-size").textContent = "(not in the listing)";
+    document.getElementById("envelope-mm").textContent = "(not in the listing)";
   }
 
   const material = new THREE.MeshStandardMaterial({ color: loadColour(), roughness: 0.55, metalness: 0.0 });

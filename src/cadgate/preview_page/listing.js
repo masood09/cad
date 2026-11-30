@@ -1,4 +1,4 @@
-// The Part listing (parts.json, written by `cadgate view`), shared by the index and the Part page.
+// The Part listing (parts.json, rewritten by `cadgate view`, every `cadgate check` and `just clean`), shared by the index and the Part page.
 
 /** The listing, fetched fresh: a hand refresh after `just check` must show that check's result. */
 export async function fetchListing() {
