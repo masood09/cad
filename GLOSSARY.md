@@ -25,7 +25,8 @@ A **Part**'s short, stable name. Doubles as its directory name and the stem of e
 _Avoid_: id, filename, title
 
 **Derived Artifact**:
-A regenerable output of a **Part** — a **Print File**, renders, a **Report**. Disposable,
+A regenerable output of a **Part** — a **Print File**, renders, a **Report**, the mesh a
+**Preview** shows. Disposable,
 never hand-edited, and reconstructible by **Regenerate**.
 _Avoid_: build output, export, asset
 

@@ -21,3 +21,8 @@ renders are line drawings, so they expose silhouette, proportion, wall placement
 structure but nothing about surface quality. On the first three Parts the human introduces a
 known defect and checks whether the Model catches it from the renders alone. If it cannot, an
  eighth shaded view gets added and this ADR is superseded.
+
+**2026-11-29, the Preview (#1) does not supersede this.** A Preview is a shaded view for humans,
+drawn by the browser from a mesh: never evidence, not a Named View, and never shown to the Model's
+review. The repo still has no GPU, VTK or offscreen renderer. The eighth shaded view above would be
+evidence for the Model, and remains a separate decision.
