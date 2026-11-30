@@ -3,12 +3,14 @@
 
     scripts/glossary-lint.py --base origin/main   lines added since the merge-base with a ref (CI)
     scripts/glossary-lint.py --staged             lines staged for commit (the pre-commit hook)
-    scripts/glossary-lint.py --stdin              lines read from stdin (its own tests)
+    scripts/glossary-lint.py --diff FILE          lines added by a unified diff in FILE (its tests)
+    scripts/glossary-lint.py --stdin              each stdin line, as if added (its tests)
 
 Enforced mechanically: every multi-word _Avoid_ term (a phrase means the concept, never ordinary
 English), plus the distinctive single words in DISTINCTIVE. Everyday words on the Avoid lists
-("result", "run", "model", "size") are ordinary in code; the reviewer judges those, see
-CODING_STANDARDS.md. A line containing `glossary-ok` is skipped. Exit 0 clean, 1 findings, 2 usage.
+("result", "run", "model", "size") are ordinary in code, so the reviewer judges those by meaning,
+see CODING_STANDARDS.md; that is also why "plate" and the JSON key `gate` need no allowlist. A line
+containing `glossary-ok` is skipped. Exit 0 clean, 1 findings, 2 usage or git error.
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 GLOSSARY = REPO_ROOT / "GLOSSARY.md"
@@ -38,6 +41,13 @@ EXEMPT = (
 
 TERM = re.compile(r"^\*\*(?P<term>[^*]+)\*\*:$")
 AVOID = re.compile(r"^_Avoid_:\s*(?P<words>.+)$")
+HUNK = re.compile(r"^@@ -\d+(?:,(?P<old>\d+))? \+(?P<start>\d+)(?:,(?P<new>\d+))? @@")
+
+
+class AddedLine(NamedTuple):
+    path: str
+    number: int
+    text: str
 
 
 def enforced_terms() -> dict[str, str]:
@@ -54,25 +64,64 @@ def enforced_terms() -> dict[str, str]:
     return terms
 
 
-def added_lines(args: argparse.Namespace) -> list[tuple[str, int, str]]:
-    """(file, line number, text) for every added line in scope."""
-    if args.stdin:
-        return [("<stdin>", n, line.rstrip("\n")) for n, line in enumerate(sys.stdin, 1)]
-    diff_args = ["--cached"] if args.staged else [f"{args.base}...HEAD"]
-    diff = subprocess.run(
-        ["git", "diff", "--unified=0", "--no-color", *diff_args],
-        cwd=REPO_ROOT, check=True, capture_output=True, text=True,
-    ).stdout
-    lines, path, number = [], None, 0
+def pattern_for(word: str) -> re.Pattern[str]:
+    """A whole-word, case-insensitive match. Spaces match any run of spaces or hyphens
+    ("build-plate"), a hyphenated compound still counts ("notebook-style"), and British and
+    American spellings both match ("visualisation", "visualization"; "catalogue", "catalog")."""
+    parts = []
+    for piece in word.split():
+        piece = re.escape(piece)
+        piece = re.sub(r"is(ation|e|ed|ing)\b", r"i[sz]\1", piece)
+        piece = re.sub(r"logue\b", "log(?:ue)?", piece)
+        parts.append(piece)
+    return re.compile(r"(?<!\w)" + r"[\s-]+".join(parts) + r"(?!\w)", re.IGNORECASE)
+
+
+def parse_diff(diff: str) -> list[AddedLine]:
+    """Every added line of a unified diff, outside EXEMPT. Hunk headers say how many lines follow,
+    so an added line whose own text begins "++ " is still content, never a file header."""
+    lines: list[AddedLine] = []
+    path, number, old_left, new_left = None, 0, 0, 0
     for raw in diff.splitlines():
+        if old_left or new_left:
+            if raw.startswith("+"):
+                if path and not path.startswith(EXEMPT):
+                    lines.append(AddedLine(path, number, raw[1:]))
+                number += 1
+                new_left -= 1
+            elif raw.startswith("-"):
+                old_left -= 1
+            elif raw.startswith(" "):
+                number += 1
+                old_left -= 1
+                new_left -= 1
+            continue  # "\ No newline at end of file" and anything else inside a hunk
         if raw.startswith("+++ "):
-            path = None if raw == "+++ /dev/null" else raw[6:]
-        elif raw.startswith("@@"):
-            number = int(re.search(r"\+(\d+)", raw)[1])
-        elif raw.startswith("+") and path and not path.startswith(EXEMPT):
-            lines.append((path, number, raw[1:]))
-            number += 1
+            path = None if raw == "+++ /dev/null" else raw[6:] if raw.startswith("+++ b/") else raw[4:]
+        elif match := HUNK.match(raw):
+            number = int(match["start"])
+            old_left = int(match["old"] or 1)
+            new_left = int(match["new"] or 1)
     return lines
+
+
+def git_diff(args: list[str]) -> str:
+    try:
+        return subprocess.run(
+            ["git", "diff", "--unified=0", "--no-color", "--no-ext-diff", *args],
+            cwd=REPO_ROOT, check=True, capture_output=True, text=True,
+        ).stdout
+    except subprocess.CalledProcessError as exc:
+        print(f"glossary-lint: `git diff {' '.join(args)}` failed: {exc.stderr.strip()}", file=sys.stderr)
+        sys.exit(2)
+
+
+def added_lines(args: argparse.Namespace) -> list[AddedLine]:
+    if args.stdin:
+        return [AddedLine("<stdin>", n, line.rstrip("\n")) for n, line in enumerate(sys.stdin, 1)]
+    if args.diff:
+        return parse_diff(Path(args.diff).read_text())
+    return parse_diff(git_diff(["--cached"] if args.staged else [f"{args.base}...HEAD"]))
 
 
 def main() -> int:
@@ -80,22 +129,19 @@ def main() -> int:
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--base", help="check lines added since the merge-base with this ref")
     scope.add_argument("--staged", action="store_true", help="check lines staged for commit")
-    scope.add_argument("--stdin", action="store_true", help="check lines read from stdin")
+    scope.add_argument("--diff", metavar="FILE", help="check lines added by the unified diff in FILE")
+    scope.add_argument("--stdin", action="store_true", help="check each stdin line, as if added")
     args = parser.parse_args()
 
     terms = enforced_terms()
-    # Whole words or phrases only, case-insensitive; a hyphen counts as a space ("build-plate").
-    patterns = {
-        word: re.compile(r"(?<![\w-])" + r"[\s-]+".join(map(re.escape, word.split())) + r"(?![\w-])", re.I)
-        for word in terms
-    }
+    patterns = {word: pattern_for(word) for word in terms}
     findings = 0
-    for path, number, text in added_lines(args):
-        if "glossary-ok" in text:
+    for line in added_lines(args):
+        if "glossary-ok" in line.text:
             continue
         for word, pattern in patterns.items():
-            if pattern.search(text):
-                print(f"{path}:{number}: '{word}' is on the Avoid list for **{terms[word]}** (GLOSSARY.md)")
+            if pattern.search(line.text):
+                print(f"{line.path}:{line.number}: '{word}' is on the Avoid list for **{terms[word]}** (GLOSSARY.md)")
                 findings += 1
     if findings:
         print(f"\n{findings} glossary finding(s). Use the glossary term, or mark a deliberate use with `glossary-ok`.")

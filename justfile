@@ -42,10 +42,14 @@ clean slug: ## delete build/<slug>/ — Derived Artifacts are disposable, Regene
 gate-tests: ## the gate's own decision tests (temporary t-* Parts, removed afterwards)
     scripts/gate-tests.sh
 
-lint base="origin/main": ## ruff, plus GLOSSARY.md's Avoid words in lines added since `base`
+lint base="origin/main": ## ruff, GLOSSARY.md's Avoid words in lines added since `base`, and the glossary lint's own tests
     ruff check src scripts
     uv run python scripts/glossary-lint.py --base {{base}}
     scripts/glossary-lint-tests.sh
 
-hooks: ## run ruff and the glossary lint on every commit (sets this clone's core.hooksPath)
+lint-staged: ## what the pre-commit hook runs: ruff on staged Python files, the glossary lint on staged lines
+    git diff --cached --name-only --diff-filter=ACMR -z -- '*.py' | xargs -0 -r ruff check
+    uv run python scripts/glossary-lint.py --staged
+
+hooks: ## run `just lint-staged` on every commit (sets this clone's core.hooksPath)
     git config core.hooksPath .githooks

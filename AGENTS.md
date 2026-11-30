@@ -16,8 +16,9 @@ Single-context: `GLOSSARY.md` at the repo root plus `docs/adr/`. See `docs/agent
 
 ## Checks
 
-`just lint` (ruff and the glossary lint) and `just gate-tests` are the guardrails, run by CI on every
-pull request and on main; `just hooks` runs the lint on each commit. Reviewing a diff: `CODING_STANDARDS.md`.
+`just lint` (ruff, the glossary lint and its tests) and `just gate-tests` are the guardrails, run by CI
+on every pull request and on main; `just hooks` runs `just lint-staged` on each commit. Reviewing a
+diff: `CODING_STANDARDS.md`.
 
 ## The Part loop
 

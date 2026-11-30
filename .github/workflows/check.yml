@@ -23,6 +23,16 @@ jobs:
       - name: Build the environment from uv.lock
         run: nix develop -c uv sync --frozen
       - name: Lint
-        run: nix develop -c just lint "${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}"
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE: ${{ github.event.before }}
+        # A pull request lints what it adds to its base. A push to main lints what the push added,
+        # unless there is no usable previous commit (a first push, or a force-push past it): then
+        # the last commit alone.
+        run: |
+          if [ -n "$BASE_REF" ]; then base="origin/$BASE_REF"
+          elif git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then base="$BEFORE"
+          else base="HEAD~1"; fi
+          nix develop -c just lint "$base"
       - name: Gate decision tests
         run: nix develop -c just gate-tests
