@@ -18,7 +18,7 @@ import signal
 from dataclasses import dataclass, field
 from typing import Any
 
-from .config import GateConfig
+from .config import GateConfig, GateRules
 from .shapebuild import BuiltPart
 from .spec import Spec
 

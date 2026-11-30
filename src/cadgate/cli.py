@@ -28,7 +28,6 @@ from .paths import (
     build_dir,
     part_dir,
     preview_path,
-    print_log_path,
     renders_dir,
     report_path,
     valid_slug,
