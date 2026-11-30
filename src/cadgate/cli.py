@@ -354,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cadgate", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
-    check = sub.add_parser("check", help="run the Check Gate for one Part, or all of them")
+    check = sub.add_parser("check", help="run the Check Gate for one Part, or all of them, and write each one's Preview mesh (never evidence)")
     check.add_argument("slug", nargs="?")
     check.add_argument("--all", action="store_true", help="every Part in parts/")
 

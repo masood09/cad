@@ -20,9 +20,8 @@ from .views import RenderResult
 # Every Report says it, whether or not a Preview was written: a Model must never cite one.
 PREVIEW_NOTE = "A Preview is for looking at, never evidence. The gate did not use it."
 
-# Every Verdict, mildest first.
-VERDICT_ORDER = {"PASS": 0, "INCONCLUSIVE": 1, "FAIL": 2}
-VERDICTS = frozenset(VERDICT_ORDER)
+# Every Verdict a Report can carry.
+VERDICTS = frozenset({"PASS", "INCONCLUSIVE", "FAIL"})
 
 
 def build_report(
@@ -33,15 +32,15 @@ def build_report(
     renders: list[RenderResult],
     artifacts: dict[str, str | None],
     spec_error: Exception | None,
-    preview_warning: str | None = None,
+    preview_warning: str | None,
 ) -> dict[str, Any]:
-    status = "FAIL" if spec_error is not None else gate_status(checks)
+    verdict = "FAIL" if spec_error is not None else gate_status(checks)
 
     report: dict[str, Any] = {
         "slug": spec.slug,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "gate": status,
-        "exit_code": {"PASS": 0, "INCONCLUSIVE": 2, "FAIL": 1}[status],
+        "gate": verdict,
+        "exit_code": {"PASS": 0, "INCONCLUSIVE": 2, "FAIL": 1}[verdict],
         "spec": {
             "path": str(spec.path),
             "frozen": spec.frozen,

@@ -8,7 +8,7 @@
 import * as THREE from "three";
 
 const MM_PER_METRE = 1000;
-export const DEFAULT_COLOUR = "#e8792b"; // one filament-like orange
+const DEFAULT_COLOUR = "#e8792b"; // one filament-like orange
 const COLOUR_KEY = "cadgate.preview.colour";
 const HEX_COLOUR = /^#[0-9a-f]{6}$/i;
 
@@ -46,7 +46,7 @@ function rulings(half, step) {
  */
 export function buildPlate([x, y], { surface, line, border }) {
   const plate = new THREE.Group();
-  plate.name = "build-plate";
+  plate.name = "plate";
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(x, y).rotateX(-Math.PI / 2),
     new THREE.MeshStandardMaterial({
@@ -82,7 +82,8 @@ export function validEnvelope(value) {
 
 // Browser storage can be missing, blocked or throwing (private windows, blocked site data).
 // Every read and write is guarded; without storage the colour just isn't remembered.
-export function loadColour(storage = defaultStorage()) {
+export function loadColour() {
+  const storage = defaultStorage();
   try {
     const value = storage?.getItem(COLOUR_KEY);
     if (typeof value === "string" && HEX_COLOUR.test(value)) return value.toLowerCase();
@@ -92,7 +93,8 @@ export function loadColour(storage = defaultStorage()) {
   return DEFAULT_COLOUR;
 }
 
-export function saveColour(value, storage = defaultStorage()) {
+export function saveColour(value) {
+  const storage = defaultStorage();
   if (!HEX_COLOUR.test(value)) return;
   try {
     storage?.setItem(COLOUR_KEY, value.toLowerCase());

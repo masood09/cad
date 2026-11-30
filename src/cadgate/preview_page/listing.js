@@ -1,4 +1,5 @@
-// The Part listing (parts.json, rewritten by `cadgate view`, every `cadgate check` and `just clean`), shared by the index and the Part page.
+// The Part listing (parts.json, rewritten by every `cadgate view`, `cadgate check` and `cadgate clean`),
+// read by both pages: the list of Parts and each Part's own page.
 
 /**
  * The listing, fetched fresh: a hand refresh after `just check` must show that check's Verdict.

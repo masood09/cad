@@ -18,12 +18,11 @@
 import { fetchListing, showGateBadge } from "./listing.js";
 
 const list = document.getElementById("parts");
+const note = (text) => Object.assign(document.createElement("li"), { className: "muted", textContent: text });
 try {
   const listing = await fetchListing();
   list.replaceChildren();
-  if (listing.parts.length === 0) {
-    list.innerHTML = '<li class="muted">No Parts in parts/.</li>';
-  }
+  if (listing.parts.length === 0) list.append(note("No Parts in parts/."));
   for (const part of listing.parts) {
     const li = document.createElement("li");
     // Every Part links to its page, which carries its Verdict and says why when it has no Preview.
@@ -40,11 +39,7 @@ try {
     list.append(li);
   }
 } catch (error) {
-  list.innerHTML = "";
-  const li = document.createElement("li");
-  li.className = "muted";
-  li.textContent = `${error.message} Run \`just view\`.`;
-  list.append(li);
+  list.replaceChildren(note(`${error.message} Run \`just view\`.`));
 }
 </script>
 </body>
