@@ -98,7 +98,11 @@ def _read(slug: str) -> dict:
     path = spec_path(slug)
     if not path.exists():
         raise SpecError(f"no Spec at {path}")
-    return tomllib.loads(path.read_text())
+    try:
+        return tomllib.loads(path.read_text())
+    except tomllib.TOMLDecodeError as exc:
+        # An unreadable Spec is a gate FAIL with a Report, never a crash that leaves the last one standing.
+        raise SpecError(f"{path} is not valid TOML: {exc}") from exc
 
 
 # A Print Log entry starts with an ISO date. Anything else in the file — headings, the format

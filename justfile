@@ -12,7 +12,7 @@ sync: ## build or refresh .venv from uv.lock (first run downloads the OCP kernel
 new slug: ## scaffold parts/<slug>/: brief.md, spec.toml, part.py, print-log.md
     uv run cadgate new {{slug}}
 
-check slug: ## Regenerate + Check Gate + Named Views + Report (exit 0 = Print-ready)
+check slug: ## Regenerate + Check Gate + Named Views + Preview + Report (exit 0 = Print-ready)
     uv run cadgate check {{slug}}
 
 check-all: ## the Check Gate across every Part in parts/
@@ -33,8 +33,11 @@ probe: ## print what this build123d version actually exposes (run this first)
 contact-sheet slug: ## the seven Named Views of a checked Part in one labelled image, for review
     uv run python scripts/contact-sheet.py {{slug}}
 
+view: ## list every Part, then serve its Preview on localhost (never evidence; refresh by hand)
+    uv run cadgate view
+
 clean slug: ## delete build/<slug>/ — Derived Artifacts are disposable, Regenerate instead of editing
-    rm -rf build/{{slug}}
+    uv run cadgate clean {{slug}}
 
 gate-tests: ## the gate's own decision tests (temporary t-* Parts, removed afterwards)
     scripts/gate-tests.sh

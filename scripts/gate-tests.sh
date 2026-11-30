@@ -472,6 +472,175 @@ else
   echo 'WRONG t-3mf exit='"$code"; tail -8 /tmp/t13.log; fail=$((fail+1))
 fi
 
+# --- 13. Preview: every check writes a GLB from the shape the gate measured ------------
+mkdir -p parts/t-preview
+cat > parts/t-preview/part.py <<'EOF'
+from build123d import Box
+
+def model(dimensions):
+    return Box(dimensions["width"], dimensions["depth"], dimensions["height"])
+EOF
+cat > parts/t-preview/spec.toml <<'EOF'
+slug = "t-preview"
+[orientation]
+name = "upright"
+[dimensions]
+width = 30.0
+depth = 20.0
+height = 10.0
+EOF
+just check t-preview >/tmp/t21.log 2>&1; code=$?
+glb=build/t-preview/t-preview.glb
+if [ "$code" = 0 ] && [ "$(head -c 4 "$glb" 2>/dev/null)" = "glTF" ] \
+   && jq -e --arg p "$PWD/$glb" '.artifacts.preview == $p and (.preview_note | test("never evidence"))' build/t-preview/report.json >/dev/null 2>&1; then
+  echo 'ok    t-preview          binary glTF Preview written and listed in the Report'; pass=$((pass+1))
+else
+  echo 'WRONG t-preview exit='"$code"; jq -c .artifacts build/t-preview/report.json; tail -6 /tmp/t21.log; fail=$((fail+1))
+fi
+
+# --- 13b. a Part whose script now fails leaves no Preview at all, not the stale one ------
+cat > parts/t-preview/part.py <<'EOF'
+def model(dimensions):
+    raise RuntimeError("this Part script fails on purpose")
+EOF
+just check t-preview >/tmp/t22.log 2>&1; code=$?
+if [ "$code" = 1 ] && [ ! -e "$glb" ] \
+   && jq -e '.artifacts | has("preview") and .preview == null' build/t-preview/report.json >/dev/null 2>&1; then
+  echo 'ok    t-preview-stale    failed script: old GLB deleted, Preview artifact null'; pass=$((pass+1))
+else
+  echo 'WRONG t-preview-stale exit='"$code"; ls -l "$glb"; jq -c .artifacts build/t-preview/report.json; fail=$((fail+1))
+fi
+
+# --- 13b2. a Spec that cannot be read leaves no Preview either -----------------------------
+printf 'from build123d import Box\n\ndef model(dimensions):\n    return Box(30, 20, 10)\n' > parts/t-preview/part.py
+just check t-preview >/tmp/t22b.log 2>&1
+had_glb=$([ -f "$glb" ] && echo yes || echo no)
+cp parts/t-preview/spec.toml /tmp/t-preview-spec.toml
+echo 'this is = not [ toml' > parts/t-preview/spec.toml
+just check t-preview >/tmp/t22c.log 2>&1; code=$?
+cp /tmp/t-preview-spec.toml parts/t-preview/spec.toml
+if [ "$had_glb" = yes ] && [ "$code" = 1 ] && [ ! -e "$glb" ] \
+   && jq -e '.artifacts | has("preview") and .preview == null' build/t-preview/report.json >/dev/null 2>&1; then
+  echo 'ok    t-preview-badspec  unreadable Spec: old GLB deleted, Preview artifact null'; pass=$((pass+1))
+else
+  echo 'WRONG t-preview-badspec had_glb='"$had_glb"' exit='"$code"; ls -l "$glb"; jq -c .artifacts build/t-preview/report.json; tail -4 /tmp/t22c.log; fail=$((fail+1))
+fi
+
+# --- 13c. a failed Preview export is a warning, and never moves the verdict --------------
+# The same Part twice: once normally, once with a directory squatting on the GLB path so the
+# real exporter cannot write it. Gate, exit code and every other Report field must match.
+mkdir -p parts/t-preview-blocked
+cp parts/t-shell-ok/part.py parts/t-preview-blocked/part.py
+sed 's/t-shell-ok/t-preview-blocked/' parts/t-shell-ok/spec.toml > parts/t-preview-blocked/spec.toml
+blocked=build/t-preview-blocked
+just check t-preview-blocked >/tmp/t23.log 2>&1; code_ok=$?
+# The Report with everything a Preview may change taken out: what must not move.
+without_preview() { jq -c 'del(.generated_at, .artifacts) | .warnings |= map(select(test("Preview") | not))' "$1" 2>/dev/null; }
+without_preview $blocked/report.json >/tmp/t23.verdict
+rm -f $blocked/t-preview-blocked.glb && mkdir -p $blocked/t-preview-blocked.glb
+just check t-preview-blocked >/tmp/t24.log 2>&1; code=$?
+if [ "$code" = "$code_ok" ] && [ "$code" = 0 ] \
+   && [ "$(without_preview $blocked/report.json)" = "$(cat /tmp/t23.verdict)" ] \
+   && jq -e '.artifacts | has("preview") and .preview == null' $blocked/report.json >/dev/null 2>&1 \
+   && jq -e '.warnings[] | select(test("Preview"))' $blocked/report.json >/dev/null 2>&1; then
+  echo 'ok    t-preview-blocked  export failure warned; gate, exit code and Report otherwise unchanged'; pass=$((pass+1))
+else
+  echo 'WRONG t-preview-blocked exit='"$code"' (unblocked exit='"$code_ok"')'
+  jq -c '{gate, artifacts, warnings}' $blocked/report.json; tail -6 /tmp/t24.log; fail=$((fail+1))
+fi
+
+# --- 14. `cadgate view --no-serve`: the Part listing the Preview page reads ---------------
+# Five Parts: one passing, one failing, one never checked, one whose Part script is broken, and one
+# whose Report is unreadable. The listing
+# must name every one, carry its last Verdict, and say whether a Preview mesh exists.
+for slug in t-listing-pass t-listing-fail t-listing-never t-listing-broken t-listing-garbled; do
+  mkdir -p parts/$slug
+  cat > parts/$slug/spec.toml <<EOF
+slug = "$slug"
+[orientation]
+name = "upright"
+[dimensions]
+width = 30.0
+depth = 20.0
+height = 10.0
+EOF
+done
+for slug in t-listing-pass t-listing-never t-listing-garbled; do
+  printf 'from build123d import Box\n\ndef model(dimensions):\n    return Box(30, 20, 10)\n' > parts/$slug/part.py
+done
+printf 'from build123d import Box\n\ndef model(dimensions):\n    return Box(45, 20, 10)\n' > parts/t-listing-fail/part.py
+printf 'def model(dimensions):\n    raise RuntimeError("broken on purpose")\n' > parts/t-listing-broken/part.py
+rm -rf build/t-listing-never
+just check t-listing-pass >/tmp/t25.log 2>&1
+just check t-listing-fail >/tmp/t26.log 2>&1
+just check t-listing-broken >/tmp/t27.log 2>&1
+# A Report that exists but cannot be read: the Part was checked, so it must not pass for "not checked".
+rm -rf build/t-listing-garbled && mkdir -p build/t-listing-garbled && echo '{"gate": ' > build/t-listing-garbled/report.json
+uv run cadgate view --no-serve >/tmp/t28.log 2>&1; code=$?
+listing=build/parts.json
+envelope=$(uv run python -c 'import json, tomllib; print(json.dumps([float(v) for v in tomllib.load(open("gate.toml", "rb"))["target"]["build_envelope_mm"]]))')
+view_ok() { # slug gate preview-path-or-null
+  jq -e --arg s "$1" --arg g "$2" --argjson p "$3" --argjson e "$envelope" \
+    '.parts[] | select(.slug == $s)
+     | .gate == $g and .preview.exists == ($p != null) and .preview.path == $p
+       and .build_envelope_mm == $e' "$listing" >/dev/null 2>&1
+}
+if [ "$code" = 0 ] \
+   && view_ok t-listing-pass PASS '"t-listing-pass/t-listing-pass.glb"' \
+   && view_ok t-listing-fail FAIL '"t-listing-fail/t-listing-fail.glb"' \
+   && view_ok t-listing-never 'not checked' null \
+   && view_ok t-listing-broken FAIL null \
+   && view_ok t-listing-garbled 'report unreadable' null \
+   && jq -e '(keys == ["parts"]) and all(.parts[]; keys == ["build_envelope_mm", "gate", "preview", "slug"])' "$listing" >/dev/null 2>&1 \
+   && [ "$(jq -r '[.parts[].slug] | join(" ")' "$listing")" = "$(ls -d parts/*/ | xargs -n1 basename | while read s; do [ -f parts/$s/spec.toml ] && [ -f parts/$s/part.py ] && echo $s; done | sort | xargs)" ] \
+   && [ -f build/index.html ] && [ -f build/part.html ] \
+   && [ -f build/_vendor/three-0.170.0/build/three.module.min.js ] \
+   && git ls-files --error-unmatch src/cadgate/preview_page/_vendor/three-0.170.0/build/three.module.min.js >/dev/null 2>&1 \
+   && [ -f build/_vendor/three-0.170.0/examples/jsm/loaders/GLTFLoader.js ] \
+   && [ -f build/_vendor/three-0.170.0/examples/jsm/controls/OrbitControls.js ] \
+   && ! grep -qE '(src|href)="https?:|from "https?:|"https?://' build/index.html build/part.html; then
+  echo 'ok    t-listing          listing: every Part, its Verdict, Preview presence and envelope; three.js committed'; pass=$((pass+1))
+else
+  echo 'WRONG t-listing exit='"$code"; jq -c '.parts[] | select(.slug | startswith("t-listing"))' "$listing"; tail -6 /tmp/t28.log; fail=$((fail+1))
+fi
+
+# --- 14b. `just check` itself rewrites the listing, so the server can stay plain static -------------
+# The never-checked Part is checked now, with no `cadgate view` after it: a hand refresh must already
+# see its Verdict and its new Preview.
+just check t-listing-never >/tmp/t29.log 2>&1
+# Then the server itself: once it is up, it serves parts.json exactly as it is on disk. A sentinel
+# written behind its back must come back unchanged, so no request ever rewrites the listing.
+port=$(uv run python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+BROWSER=true uv run cadgate view --port "$port" >/tmp/t32.log 2>&1 & server=$!
+for _ in $(seq 50); do curl -sf "http://127.0.0.1:$port/" >/dev/null 2>&1 && break; sleep 0.2; done
+cp build/parts.json /tmp/t-parts.json
+echo '{"sentinel": true, "parts": []}' > build/parts.json
+served=$(curl -sf "http://127.0.0.1:$port/parts.json")
+kill "$server" 2>/dev/null; wait "$server" 2>/dev/null
+cp /tmp/t-parts.json build/parts.json
+if jq -e '.parts[] | select(.slug == "t-listing-never")
+          | .gate == "PASS" and .preview.path == "t-listing-never/t-listing-never.glb"' build/parts.json >/dev/null 2>&1 \
+   && [ "$(echo "$served" | jq -c . 2>/dev/null)" = '{"sentinel":true,"parts":[]}' ]; then
+  echo 'ok    t-listing-check    just check rewrote the listing; the server serves it as it is on disk'; pass=$((pass+1))
+else
+  echo 'WRONG t-listing-check served='"$served"; tail -3 /tmp/t32.log; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; fail=$((fail+1))
+fi
+
+# --- 14c. `just clean` takes the Part out of the listing's past: not checked, no Preview -------
+just clean t-listing-never >/tmp/t30.log 2>&1
+# Cleaning it again says there was nothing to remove rather than claiming a deletion.
+just clean t-listing-never >/tmp/t30b.log 2>&1; again_code=$?
+# A Slug that is not one is refused (exit 3) before anything is deleted; `rm` on `build/..` would exit 1.
+just clean .. >/tmp/t31.log 2>&1; bad_code=$?
+if [ "$bad_code" = 3 ] && [ -d build ] && [ -f build/index.html ] && [ ! -d build/t-listing-never ] \
+   && grep -q '^removed ' /tmp/t30.log && [ "$again_code" = 0 ] && grep -q 'nothing to remove' /tmp/t30b.log \
+   && jq -e '.parts[] | select(.slug == "t-listing-never")
+          | .gate == "not checked" and .preview.exists == false and .preview.path == null' build/parts.json >/dev/null 2>&1; then
+  echo 'ok    t-listing-clean    just clean rewrote the listing: not checked, no Preview'; pass=$((pass+1))
+else
+  echo 'WRONG t-listing-clean bad-slug exit='"$bad_code"; cat /tmp/t30.log /tmp/t30b.log; jq -c '.parts[] | select(.slug == "t-listing-never")' build/parts.json; tail -4 /tmp/t30.log; fail=$((fail+1))
+fi
+
 # Every fixture above is a `t-` Slug, and `t-` is reserved for them: remove them all by prefix, so a
 # newly added test cannot leave its Part behind (11e-11g once did, because this was a list).
 rm -rf parts/t-* build/t-*

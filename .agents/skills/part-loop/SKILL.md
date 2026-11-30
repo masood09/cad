@@ -49,8 +49,10 @@ Shell Parts (hollows) count: Minimum Wall applies to the shell, not just the out
 just check <slug>
 ```
 
-That regenerates `build/<slug>/` (Report + STEP + renders), runs the five checks, and exits 0 only
-if all five pass. Read the stdout summary, then `build/<slug>/report.json` for the full detail.
+That regenerates `build/<slug>/` (Report + STEP + renders + the Preview mesh), runs the five
+checks, and exits 0 only if all five pass. Read the stdout summary, then `build/<slug>/report.json`
+for the full detail. Your evidence is the Report and the renders; the Preview (`<slug>.glb`, shown by
+`just view`) is the human's to look at.
 
 If it fails before the gate runs: `just probe` tells you what this build123d version exposes, and
 `cadgate probe` output belongs in your report to the human when an API is missing.

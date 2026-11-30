@@ -25,8 +25,8 @@ A **Part**'s short, stable name. Doubles as its directory name and the stem of e
 _Avoid_: id, filename, title
 
 **Derived Artifact**:
-A regenerable output of a **Part** — a **Print File**, renders, a **Report**. Disposable,
-never hand-edited, and reconstructible by **Regenerate**.
+A regenerable output of a **Part** — a **Print File**, renders, a **Report**, the mesh a
+**Preview** shows. Disposable, never hand-edited, and reconstructible by **Regenerate**.
 _Avoid_: build output, export, asset
 
 **Regenerate**:
@@ -53,6 +53,11 @@ A **Part** whose **Check Gate** passed. Not a claim that its **Print File** will
 well — the **Check Gate** cannot make that claim.
 _Avoid_: valid, good, done
 
+**Verdict**:
+What one **Check Gate** run decides: PASS, FAIL or INCONCLUSIVE. Only PASS makes a **Part**
+**Print-ready**, and INCONCLUSIVE is never a pass. A **Report** carries exactly one.
+_Avoid_: result, status, outcome
+
 **Report**:
 What one **Check Gate** run produces: measured values, pass or fail per check, and which
 checks were deliberately not run.
@@ -62,6 +67,17 @@ _Avoid_: log, results, summary
 One of a fixed, ordered set of camera angles used to produce renders, so two renders of
 the same **Part** are comparable.
 _Avoid_: angle, view, screenshot, thumbnail
+
+**Preview**:
+A coloured, shaded view of a **Part** that a human can turn and zoom in a browser. For
+looking at, never evidence: neither the **Check Gate** nor a **Model**'s review uses it, and
+it is not a **Named View**.
+_Avoid_: render, viewer, 3D view, visualisation
+
+**Part listing**:
+Every **Part** in the repo with its last **Verdict** (or that it has none) and whether it has a
+**Preview**: what the **Preview** page reads. Like a **Preview**, never evidence.
+_Avoid_: index, manifest, catalogue
 
 **Spec Tolerance**:
 How far a measured value may depart from the **Spec** before a **Check Gate** check fails.

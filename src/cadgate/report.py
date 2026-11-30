@@ -17,7 +17,11 @@ from .shapebuild import BuiltPart
 from .spec import Spec, TIGHTENING_MEANS
 from .views import RenderResult
 
-STATUS_ORDER = {"PASS": 0, "INCONCLUSIVE": 1, "FAIL": 2}
+# Every Report says it, whether or not a Preview was written: a Model must never cite one.
+PREVIEW_NOTE = "A Preview is for looking at, never evidence. The gate did not use it."
+
+# Every Verdict a Report can carry.
+VERDICTS = frozenset({"PASS", "INCONCLUSIVE", "FAIL"})
 
 
 def build_report(
@@ -28,14 +32,15 @@ def build_report(
     renders: list[RenderResult],
     artifacts: dict[str, str | None],
     spec_error: Exception | None,
+    preview_warning: str | None,
 ) -> dict[str, Any]:
-    status = "FAIL" if spec_error is not None else gate_status(checks)
+    verdict = "FAIL" if spec_error is not None else gate_status(checks)
 
     report: dict[str, Any] = {
         "slug": spec.slug,
         "generated_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "gate": status,
-        "exit_code": {"PASS": 0, "INCONCLUSIVE": 2, "FAIL": 1}[status],
+        "gate": verdict,
+        "exit_code": {"PASS": 0, "INCONCLUSIVE": 2, "FAIL": 1}[verdict],
         "spec": {
             "path": str(spec.path),
             "frozen": spec.frozen,
@@ -76,6 +81,7 @@ def build_report(
         "renders": [r.to_json() for r in renders],
         "not_checked": config.not_checked,
         "artifacts": artifacts,
+        "preview_note": PREVIEW_NOTE,
         "warnings": [],
     }
     if spec_error is not None:
@@ -106,6 +112,8 @@ def build_report(
         report["warnings"].append(
             f"{len(skipped)} Named View(s) not rendered: " + ", ".join(r.view for r in skipped)
         )
+    if preview_warning is not None:
+        report["warnings"].append(preview_warning)  # never evidence, so a warning and nothing more
     report["renders_available"] = len(rendered)
     return report
 

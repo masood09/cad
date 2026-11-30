@@ -32,6 +32,7 @@ just check <slug>         # the gate: Report + STEP + 7 Named Views. exit 0 = Pr
 just check-all            # every Part in parts/
 just print-file <slug>    # the Print File (3MF). Yours to run, not the Model's
 just stl <slug>           # opt-in STL for a non-Bambu slicer
+just view                 # every Part's Verdict + its shaded Preview on a plate grid, on localhost. Never evidence
 just probe                # what this build123d build actually exposes
 just clean <slug>         # throw away build/<slug>/ — Regenerate instead of editing it
 ```
@@ -60,7 +61,10 @@ parts/<slug>/brief.md        intent, written by the Model, approved by you
 parts/<slug>/spec.toml       the numbers. Yours to change; the Model may only propose
 parts/<slug>/part.py         the Part. build123d; the script is the Part
 parts/<slug>/print-log.md    one line per real print. Only you write it
-build/<slug>/                Derived Artifacts: report.json, <slug>.3mf, <slug>.step, renders/
+build/<slug>/                Derived Artifacts: report.json, renders/, <slug>.step, .3mf, .glb (Preview)
+build/parts.json             the Part listing the Preview page reads; every check and clean rewrites it
+build/*.html, *.js           the Preview page itself, copied there by `just view`
+src/cadgate/preview_page/    the Preview page's source, and three.js 0.170.0 vendored under _vendor/
 gate.toml                    Build Envelope, nozzle, tolerances, the Named View set
 docs/adr/                    why: wheels not Nix, printer-as-constraint, Specs are human-owned, vector renders
 ```

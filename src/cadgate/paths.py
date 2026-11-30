@@ -31,6 +31,15 @@ def build_dir(slug: str) -> Path:
     return BUILD_DIR / valid_slug(slug)
 
 
+def report_path(slug: str) -> Path:
+    return build_dir(slug) / "report.json"
+
+
+def preview_path(slug: str) -> Path:
+    """The Preview mesh (GLB). For looking at, never evidence."""
+    return build_dir(slug) / f"{slug}.glb"
+
+
 def renders_dir(slug: str) -> Path:
     return build_dir(slug) / "renders"
 

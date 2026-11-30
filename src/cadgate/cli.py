@@ -1,11 +1,13 @@
 """cadgate — the command line of the Check Gate.
 
-    cadgate check <slug>            regenerate + gate + renders + report   (exit 0 = Print-ready)
+    cadgate check <slug>            regenerate + gate + renders + Preview + report   (exit 0 = Print-ready)
     cadgate check --all             the gate across every Part
     cadgate print-file <slug>       emit the 3MF Print File, only if the gate passed
     cadgate stl <slug>              opt-in interop mesh
     cadgate new <slug>              scaffold brief + spec + Part script + Print Log
     cadgate probe                   what this build123d version actually exposes
+    cadgate view [--no-serve]       list every Part, then serve the Preview page on localhost
+    cadgate clean <slug>            delete build/<slug>/ and update the Preview page's listing
 
 Exit codes: 0 gate PASS, 1 gate FAIL, 2 gate INCONCLUSIVE, 3 nothing to do (bad slug, no such Part).
 """
@@ -13,20 +15,64 @@ Exit codes: 0 gate PASS, 1 gate FAIL, 2 gate INCONCLUSIVE, 3 nothing to do (bad 
 from __future__ import annotations
 
 import argparse
+import copy
 import shutil
 import sys
 from pathlib import Path
 
 from .checks import run_gate_checks
 from .config import GateConfig, load_gate_config
-from .exports import ExportError, export_3mf, export_stl, export_step
-from .paths import all_slugs, build_dir, part_dir, print_log_path, renders_dir, valid_slug
+from .exports import ExportError, export_3mf, export_preview, export_stl, export_step
+from .paths import (
+    all_slugs,
+    build_dir,
+    part_dir,
+    preview_path,
+    print_log_path,
+    renders_dir,
+    report_path,
+    valid_slug,
+)
 from .report import build_report, print_summary, write_report
 from .shapebuild import BuiltPart, PartScriptError, load_part
 from .spec import Spec, SpecError, load_spec
+from .view import serve, write_listing, write_site
 from .views import RenderResult, render_views
 
 EXIT_PASS, EXIT_FAIL, EXIT_INCONCLUSIVE, EXIT_USAGE = 0, 1, 2, 3
+
+
+# --- the Preview: for looking at, never evidence. Nothing here may move a Verdict or an exit code. ---
+
+
+def _discard_preview(preview: Path) -> None:
+    """Delete the last Preview mesh before the run: a Preview never outlives the run that made it."""
+    if preview.is_file():
+        preview.unlink()
+
+
+def _export_preview(built: BuiltPart, preview: Path) -> tuple[str | None, str | None]:
+    """The Preview artifact path and, if the export failed, the Report warning that says so.
+
+    Exported from a copy: build123d's export_gltf turns the shape it is given Y-up and strips its
+    triangulation while it works, and the gate's shape must stay as measured.
+    """
+    try:
+        return str(export_preview(copy.deepcopy(built.shape), preview)), None
+    except Exception as exc:  # noqa: BLE001 — a Preview is never evidence, so it never fails a check
+        return None, (
+            f"Preview mesh not written ({type(exc).__name__}: {exc}). "
+            f"The Preview is never evidence; the Verdict does not depend on it"
+        )
+
+
+def _refresh_listing(config: GateConfig) -> None:
+    """Rewrite the Preview page's Part listing, so a hand refresh never pairs a new mesh with an old
+    Verdict. It is never evidence, so no failure here reaches the exit code."""
+    try:
+        write_listing(config)
+    except Exception as exc:  # noqa: BLE001 — see above
+        print(f"note: Part listing for the Preview page not written ({type(exc).__name__}: {exc})", file=sys.stderr)
 
 
 def gate_one(slug: str, config: GateConfig) -> int:
@@ -34,6 +80,9 @@ def gate_one(slug: str, config: GateConfig) -> int:
     if not part_dir(slug).exists():
         print(f"no Part named {slug!r} in parts/. Known: {', '.join(all_slugs()) or '(none)'}", file=sys.stderr)
         return EXIT_USAGE
+
+    preview = preview_path(slug)
+    _discard_preview(preview)
 
     spec_error: Exception | None = None
     spec: Spec | None = None
@@ -66,26 +115,26 @@ def gate_one(slug: str, config: GateConfig) -> int:
     else:
         artifacts["step"] = None
 
-    if spec is None:
-        # A Spec that cannot be read is itself a gate failure: no expectations, no check.
-        spec_placeholder = Spec(
-            slug=slug,
-            dimensions={},
-            orientation_name="upright",
-            rotation_deg=(0.0, 0.0, 0.0),
-            interface_export={},
-            interface_imports=[],
-            gate_overrides={},
-            path=part_dir(slug) / "spec.toml",
-            frozen=False,
-        )
-        report = build_report(spec_placeholder, config, checks, built, renders, artifacts, spec_error)
-    else:
-        report = build_report(spec, config, checks, built, renders, artifacts, spec_error)
+    artifacts["preview"], preview_warning = (None, None) if built is None else _export_preview(built, preview)
 
-    report_path = build_dir(slug) / "report.json"
-    write_report(report, report_path)
-    print_summary(report, report_path)
+    # A Spec that cannot be read is itself a gate failure: no expectations, no check.
+    report_spec = spec if spec is not None else Spec(
+        slug=slug,
+        dimensions={},
+        orientation_name="upright",
+        rotation_deg=(0.0, 0.0, 0.0),
+        interface_export={},
+        interface_imports=[],
+        gate_overrides={},
+        path=part_dir(slug) / "spec.toml",
+        frozen=False,
+    )
+    report = build_report(report_spec, config, checks, built, renders, artifacts, spec_error, preview_warning)
+
+    report_file = report_path(slug)
+    write_report(report, report_file)
+    print_summary(report, report_file)
+    _refresh_listing(config)
 
     if spec is not None and spec.frozen and report["gate"] != "PASS":
         print(
@@ -156,6 +205,26 @@ def cmd_new(args: argparse.Namespace, config: GateConfig) -> int:
     (target / "print-log.md").write_text(_PRINT_LOG_TEMPLATE.format(slug=slug))
     print(f"created parts/{slug}/ — brief.md, spec.toml, part.py, print-log.md")
     print("Next: fill in brief.md and get the Brief reviewed. No gate runs before that approval.")
+    return EXIT_PASS
+
+
+def cmd_clean(args: argparse.Namespace, config: GateConfig) -> int:
+    # The Slug was validated in main(), so this can only ever be a directory directly under build/.
+    target = build_dir(args.slug)
+    if target.exists():
+        shutil.rmtree(target)
+        print(f"removed {target}. Regenerate with `just check {args.slug}`")
+    else:
+        print(f"nothing to remove: {target} does not exist")
+    _refresh_listing(config)
+    return EXIT_PASS
+
+
+def cmd_view(args: argparse.Namespace, config: GateConfig) -> int:
+    listing = write_site(config)
+    print(f"Part listing: {listing}")
+    if not args.no_serve:
+        serve(args.port)
     return EXIT_PASS
 
 
@@ -285,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="cadgate", description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
 
-    check = sub.add_parser("check", help="run the Check Gate for one Part, or all of them")
+    check = sub.add_parser("check", help="run the Check Gate for one Part, or all of them, and write each one's Preview mesh (never evidence)")
     check.add_argument("slug", nargs="?")
     check.add_argument("--all", action="store_true", help="every Part in parts/")
 
@@ -300,6 +369,13 @@ def main(argv: list[str] | None = None) -> int:
     new.add_argument("slug")
 
     sub.add_parser("probe", help="report what this build123d version exposes")
+
+    clean = sub.add_parser("clean", help="delete build/<slug>/ and update the Preview page's listing")
+    clean.add_argument("slug")
+
+    view = sub.add_parser("view", help="list every Part and serve its Preview page (never evidence)")
+    view.add_argument("--no-serve", action="store_true", help="write the listing and exit")
+    view.add_argument("--port", type=int, default=8765, help="localhost port (default 8765)")
 
     args = parser.parse_args(argv)
 
@@ -324,6 +400,10 @@ def main(argv: list[str] | None = None) -> int:
         return cmd_stl(args, config)
     if args.command == "new":
         return cmd_new(args, config)
+    if args.command == "view":
+        return cmd_view(args, config)
+    if args.command == "clean":
+        return cmd_clean(args, config)
     if args.command == "probe":
         return cmd_probe(args)
     return EXIT_USAGE

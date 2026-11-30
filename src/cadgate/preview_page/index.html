@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part Previews</title>
+<link rel="stylesheet" href="preview.css">
+</head>
+<body>
+<header>
+  <h1>Parts</h1>
+  <p class="note">A Preview is for looking at, never evidence. Only <code>just check &lt;slug&gt;</code> decides Print-ready. Refresh by hand after a check.</p>
+</header>
+<main>
+  <ul class="parts" id="parts"><li class="muted">Loading the Part listing…</li></ul>
+</main>
+<script type="module">
+import { fetchListing, showGateBadge } from "./listing.js";
+
+const list = document.getElementById("parts");
+const note = (text) => Object.assign(document.createElement("li"), { className: "muted", textContent: text });
+try {
+  const listing = await fetchListing();
+  list.replaceChildren();
+  if (listing.parts.length === 0) list.append(note("No Parts in parts/."));
+  for (const part of listing.parts) {
+    const li = document.createElement("li");
+    // Every Part links to its page, which carries its Verdict and says why when it has no Preview.
+    const slug = document.createElement("a");
+    slug.className = "slug";
+    slug.textContent = part.slug;
+    slug.href = `part.html?slug=${encodeURIComponent(part.slug)}`;
+    const badge = document.createElement("span");
+    showGateBadge(badge, part.gate);
+    const preview = document.createElement("span");
+    preview.className = "muted";
+    preview.textContent = part.preview.exists ? "Preview" : "no Preview";
+    li.append(slug, badge, preview);
+    list.append(li);
+  }
+} catch (error) {
+  list.replaceChildren(note(`${error.message} Run \`just view\`.`));
+}
+</script>
+</body>
+</html>

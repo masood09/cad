@@ -1,0 +1,62 @@
+/* The Preview page. Copied into build/ by `cadgate view`; edit it here, never under build/. */
+:root {
+  --bg: #f6f5f2;
+  --fg: #1d1d1b;
+  --muted: #6b6a66;
+  --line: #d9d7d0;
+  --card: #ffffff;
+  --pass: #1f7a3a;
+  --fail: #b3261e;
+  --inconclusive: #9a6700;
+  --unchecked: #6b6a66;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #161615;
+    --fg: #ecebe6;
+    --muted: #a09f99;
+    --line: #34332f;
+    --card: #1f1f1d;
+    --pass: #5cc27a;
+    --fail: #ff8a80;
+    --inconclusive: #e6b341;
+    --unchecked: #a09f99;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); }
+a { color: inherit; }
+header { padding: 16px; border-bottom: 1px solid var(--line); }
+header h1 { margin: 0; font-size: 1.15rem; }
+.note { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+main { padding: 16px; max-width: 880px; }
+ul.parts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+ul.parts li {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+}
+.slug { font-family: ui-monospace, monospace; font-weight: 600; flex: 1 1 12ch; }
+.badge {
+  display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.8rem; font-weight: 700;
+  letter-spacing: 0.03em; color: #fff; background: var(--unchecked);
+}
+.badge[hidden] { display: none; }
+.badge.PASS { background: var(--pass); }
+.badge.FAIL { background: var(--fail); }
+.badge.INCONCLUSIVE { background: var(--inconclusive); }
+.muted { color: var(--muted); font-size: 0.9rem; }
+
+/* Part page: the Verdict sits above the Preview so it is never out of sight. */
+body.part { display: flex; flex-direction: column; height: 100vh; }
+.gate-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.gate-bar .badge { font-size: 1.1rem; padding: 4px 12px; }
+.gate-bar h1 { margin: 0; font-size: 1.1rem; font-family: ui-monospace, monospace; }
+#stage { position: relative; flex: 1; min-height: 0; }
+#stage canvas { display: block; width: 100%; height: 100%; }
+#status { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 16px; text-align: center; }
+#status[hidden] { display: none; }
+.scene-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 8px 16px; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.scene-bar label { display: inline-flex; align-items: center; gap: 6px; }
+.scene-bar input[type="color"] { width: 2.2rem; height: 1.6rem; padding: 0; border: 1px solid var(--line); background: none; }

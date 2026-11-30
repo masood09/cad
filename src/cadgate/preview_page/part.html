@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Part Preview</title>
+<link rel="stylesheet" href="preview.css">
+<!-- three.js is vendored at a pinned version (src/cadgate/preview_page/_vendor). Nothing loads from the network. -->
+<script type="importmap">
+{
+  "imports": {
+    "three": "./_vendor/three-0.170.0/build/three.module.min.js",
+    "three/addons/": "./_vendor/three-0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body class="part">
+<div class="gate-bar">
+  <a href="./" class="muted">← Parts</a>
+  <h1 id="slug">…</h1>
+  <span class="badge" id="gate">…</span>
+  <span class="muted">Preview: for looking at, never evidence. The Verdict above is the only one that counts.</span>
+</div>
+<div class="scene-bar">
+  <label><input type="checkbox" id="envelope" disabled> Build Envelope <span class="muted" id="envelope-mm"></span></label>
+  <label>Colour <input type="color" id="colour" disabled></label>
+  <span class="muted">Colour is only remembered in this browser; it is not part of the Spec.</span>
+</div>
+<div id="stage"><div id="status">Loading the Preview…</div></div>
+<script type="module">
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { fetchListing, showGateBadge } from "./listing.js";
+import { buildPlate, validEnvelope, envelopeWireframe, loadColour, placeOnPlate, saveColour } from "./scene.js";
+const status = document.getElementById("status");
+const stage = document.getElementById("stage");
+const fail = (message) => { status.hidden = false; status.textContent = message; };
+
+const slug = new URLSearchParams(location.search).get("slug") ?? "";
+document.getElementById("slug").textContent = slug || "(no Part)";
+document.title = `${slug} Preview`;
+
+let part;
+let listingRead = true;
+try {
+  part = (await fetchListing()).parts.find((p) => p.slug === slug);
+} catch (error) {
+  listingRead = false;
+  fail(error.message);
+}
+
+const verdict = document.getElementById("gate");
+if (part) {
+  showGateBadge(verdict, part.gate);
+} else {
+  verdict.hidden = true; // no listing entry, so no Verdict to show, and nothing that looks like one
+  if (listingRead) fail(`No Part named “${slug}” in the listing.`);
+}
+
+if (part && !part.preview.exists) fail("no Preview: this Part has no mesh. Run `just check` on it; a Part script that fails leaves none.");
+
+if (part && part.preview.exists) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, logarithmicDepthBuffer: true });
+  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  stage.append(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+  scene.background = new THREE.Color(dark ? 0x1b1b1a : 0xeeede8);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x55514a, 1.6));
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
+  key.position.set(1, 2, 1.5);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xffffff, 0.6);
+  fill.position.set(-1.5, 0.5, -1);
+  scene.add(fill);
+
+  // The plate and envelope are drawn at the listing's Build Envelope (gate.toml's printer). The page
+  // holds no printer numbers of its own: without an envelope in the listing it draws neither.
+  const envelope = validEnvelope(part.build_envelope_mm);
+  const envelopeToggle = document.getElementById("envelope");
+  if (envelope) {
+    scene.add(buildPlate([envelope[0], envelope[1]], dark
+      ? { surface: 0x262624, line: 0x3a3936, border: 0x5a5852 }
+      : { surface: 0xdcdad3, line: 0xc4c1b8, border: 0x8f8c84 }));
+    const wireframe = envelopeWireframe(envelope, dark ? 0x7fa7d9 : 0x2f5f9e);
+    scene.add(wireframe);
+    document.getElementById("envelope-mm").textContent = `(${envelope.join(" × ")} mm)`;
+    envelopeToggle.checked = false; // off by default, even if the browser restored the checkbox
+    envelopeToggle.disabled = false;
+    envelopeToggle.addEventListener("change", () => { wireframe.visible = envelopeToggle.checked; });
+  } else {
+    document.getElementById("envelope-mm").textContent = "(not in the listing)";
+  }
+
+  const material = new THREE.MeshStandardMaterial({ color: loadColour(), roughness: 0.55, metalness: 0.0 });
+  const picker = document.getElementById("colour");
+  picker.value = `#${material.color.getHexString()}`;
+  picker.disabled = false;
+  picker.addEventListener("input", () => { material.color.set(picker.value); saveColour(picker.value); });
+
+  const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100000);
+  const controls = new OrbitControls(camera, renderer.domElement); // orbit, pan (right-drag) and zoom
+  controls.enableDamping = true;
+
+  const resize = () => {
+    const { clientWidth: w, clientHeight: h } = stage;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / Math.max(h, 1);
+    camera.updateProjectionMatrix();
+  };
+  new ResizeObserver(resize).observe(stage);
+  resize();
+
+  new GLTFLoader().load(
+    part.preview.path,
+    (gltf) => {
+      gltf.scene.traverse((node) => { if (node.isMesh) node.material = material; });
+      const placed = placeOnPlate(gltf.scene); // lowest point at Z=0, centred on the plate
+      scene.add(placed);
+
+      // Frame the Part: aim at its centre from a front-right-top corner, far enough to see all of it.
+      const box = new THREE.Box3().setFromObject(placed);
+      const centre = box.getCenter(new THREE.Vector3());
+      const radius = box.getSize(new THREE.Vector3()).length() / 2 || 1;
+      const distance = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.1;
+      camera.position.copy(centre).add(new THREE.Vector3(1, 0.8, 1.2).normalize().multiplyScalar(distance));
+      camera.near = distance / 100;
+      // Far enough to keep the whole plate and envelope in view when zoomed out.
+      camera.far = Math.max(distance * 100, Math.hypot(...(envelope ?? [0])) * 20);
+      camera.updateProjectionMatrix();
+      controls.target.copy(centre);
+      controls.update();
+      status.hidden = true;
+    },
+    undefined,
+    (error) => fail(`Could not load ${part.preview.path}: ${error.message ?? error}`),
+  );
+
+  renderer.setAnimationLoop(() => { controls.update(); renderer.render(scene, camera); });
+}
+</script>
+</body>
+</html>
