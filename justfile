@@ -42,14 +42,23 @@ clean slug: ## delete build/<slug>/ — Derived Artifacts are disposable, Regene
 gate-tests: ## the gate's own decision tests (temporary t-* Parts, removed afterwards)
     scripts/gate-tests.sh
 
-lint base="origin/main": ## ruff, GLOSSARY.md's Avoid words in lines added since `base`, and the glossary lint's own tests
+lint base="origin/main": ## ruff; GLOSSARY.md's Avoid phrases (and a few distinctive words) in lines added since `base`; no `rm` of a recipe argument; the lint's tests
     ruff check src scripts
     uv run python scripts/glossary-lint.py --base {{base}}
-    scripts/glossary-lint-tests.sh
+    @scripts/recipe-lint.sh justfile
+    scripts/lint-tests.sh
 
-lint-staged: ## what the pre-commit hook runs: ruff on staged Python files, the glossary lint on staged lines
-    git diff --cached --name-only --diff-filter=ACMR -z -- '*.py' | xargs -0 -r ruff check
-    uv run python scripts/glossary-lint.py --staged
+lint-staged: ## what the pre-commit hook runs: ruff on the staged content of src/ and scripts/ Python, the glossary lint on staged lines, the recipe check
+    #!/usr/bin/env bash
+    set -euo pipefail
+    status=0
+    # The staged content, not the working tree, and the same paths `just lint` and CI check.
+    while IFS= read -r -d '' file; do
+        git show ":$file" | ruff check --quiet --stdin-filename "$file" - || status=1
+    done < <(git diff --cached --name-only --diff-filter=ACMR -z -- 'src/*.py' 'scripts/*.py')
+    uv run python scripts/glossary-lint.py --staged || status=1
+    git show :justfile > "${TMPDIR:-/tmp}/cad-staged-justfile" && scripts/recipe-lint.sh "${TMPDIR:-/tmp}/cad-staged-justfile" || status=1
+    exit $status
 
 hooks: ## run `just lint-staged` on every commit (sets this clone's core.hooksPath)
     git config core.hooksPath .githooks

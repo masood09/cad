@@ -158,7 +158,7 @@ def _project(
         except TypeError as exc:
             last = exc
             continue
-        except Exception as exc:  # noqa: BLE001 — kept, and raised once every call shape has been tried
+        except Exception as exc:  # noqa: BLE001 — kept and re-raised; only a TypeError tries the next call shape
             last = exc
             break
     raise last or AttributeError("project_to_viewport() failed")

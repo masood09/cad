@@ -1,8 +1,8 @@
 # Coding standards
 
 Read when reviewing a diff. These are the judgement calls; anything mechanical is a check in
-`just lint` (ruff, and the glossary lint for distinctive Avoid phrases) or `just gate-tests`, and CI
-runs both.
+`just lint` (ruff, the glossary lint for distinctive Avoid phrases, and the recipe check) or
+`just gate-tests`, and CI runs both.
 
 ## Vocabulary
 
@@ -23,7 +23,8 @@ runs both.
 - Printer numbers come only from `gate.toml` (ADR 0002); page and Python code take them from the
   config or the Part listing.
 - Paths under `parts/` and `build/` come from `src/cadgate/paths.py`, and anything that deletes takes
-  a Slug through `cadgate`, which validates it. A justfile recipe never passes its argument to `rm`.
+  a Slug through `cadgate`, which validates it. `just lint` refuses a recipe that passes its argument
+  to `rm`; you catch the same mistake anywhere else.
 
 ## Tests
 

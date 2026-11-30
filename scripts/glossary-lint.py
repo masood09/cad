@@ -6,8 +6,8 @@
     scripts/glossary-lint.py --diff FILE          lines added by a unified diff in FILE (its tests)
     scripts/glossary-lint.py --stdin              each stdin line, as if added (its tests)
 
-Enforced mechanically: every multi-word _Avoid_ term (a phrase means the concept, never ordinary
-English), plus the distinctive single words in DISTINCTIVE. Everyday words on the Avoid lists
+Enforced mechanically: every multi-word or hyphenated _Avoid_ term (a phrase means the concept,
+never ordinary English), plus the distinctive single words in DISTINCTIVE. Everyday words on the Avoid lists
 ("result", "run", "model", "size") are ordinary in code, so the reviewer judges those by meaning,
 see CODING_STANDARDS.md; that is also why "plate" and the JSON key `gate` need no allowlist. A line
 containing `glossary-ok` is skipped. Exit 0 clean, 1 findings, 2 usage or git error.
@@ -33,11 +33,14 @@ DISTINCTIVE = {"visualisation", "gcode", "infill", "catalogue", "notebook"}
 EXEMPT = (
     "GLOSSARY.md",
     "scripts/glossary-lint.py",
-    "scripts/glossary-lint-tests.sh",
+    "scripts/lint-tests.sh",
     "uv.lock",
     "flake.lock",
     "src/cadgate/preview_page/_vendor/",
 )
+
+# Single words usually written with a hyphen in the wild.
+WRITTEN_HYPHENATED = {"gcode": r"g[\s-]?code"}
 
 TERM = re.compile(r"^\*\*(?P<term>[^*]+)\*\*:$")
 AVOID = re.compile(r"^_Avoid_:\s*(?P<words>.+)$")
@@ -59,17 +62,20 @@ def enforced_terms() -> dict[str, str]:
             current = match["term"]
         elif (match := AVOID.match(line.strip())) and current:
             for word in (w.strip() for w in match["words"].split(",")):
-                if " " in word or word.lower() in DISTINCTIVE:
+                if " " in word or "-" in word or word.lower() in DISTINCTIVE:
                     terms[word.lower()] = current
     return terms
 
 
 def pattern_for(word: str) -> re.Pattern[str]:
-    """A whole-word, case-insensitive match. Spaces match any run of spaces or hyphens
-    ("build-plate"), a hyphenated compound still counts ("notebook-style"), and British and
-    American spellings both match ("visualisation", "visualization"; "catalogue", "catalog")."""
+    """A whole-word, case-insensitive match. A space or hyphen in the term matches any run of spaces
+    or hyphens ("build-plate", "sign off"), a hyphenated compound still counts ("notebook-style"),
+    British and American spellings both match ("visualisation", "visualization"; "catalogue",
+    "catalog"), and a word written with a hyphen in common use matches it too ("G-code")."""
+    if word in WRITTEN_HYPHENATED:
+        return re.compile(r"(?<!\w)" + WRITTEN_HYPHENATED[word] + r"(?!\w)", re.IGNORECASE)
     parts = []
-    for piece in word.split():
+    for piece in re.split(r"[\s-]+", word):
         piece = re.escape(piece)
         piece = re.sub(r"is(ation|e|ed|ing)\b", r"i[sz]\1", piece)
         piece = re.sub(r"logue\b", "log(?:ue)?", piece)
