@@ -456,9 +456,12 @@ else
   echo 'WRONG t-bad-slug accepted a non-kebab slug'; fail=$((fail+1))
 fi
 
-# --- 11c. interop STL ---------------------------------------------------------------
-just stl demo-plate >/tmp/t16.log 2>&1; code=$?
-if [ "$code" = 0 ] && [ -f build/demo-plate/demo-plate.stl ]; then
+# --- 11c. interop STL, from a Part never checked: nothing under build/ may be assumed -----------
+mkdir -p parts/t-stl && rm -rf build/t-stl
+printf 'from build123d import Box\n\ndef model(dimensions):\n    return Box(30, 20, 10)\n' > parts/t-stl/part.py
+printf 'slug = "t-stl"\n[orientation]\nname = "upright"\n[dimensions]\nwidth = 30.0\ndepth = 20.0\nheight = 10.0\n' > parts/t-stl/spec.toml
+just stl t-stl >/tmp/t16.log 2>&1; code=$?
+if [ "$code" = 0 ] && [ -f build/t-stl/t-stl.stl ]; then
   echo 'ok    t-stl              interop mesh written'; pass=$((pass+1))
 else
   echo 'WRONG t-stl exit='"$code"; tail -6 /tmp/t16.log; fail=$((fail+1))

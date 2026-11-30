@@ -63,6 +63,8 @@ def _candidates(name: str, shape: Any) -> list[tuple[str, Callable[..., Any]]]:
 
 
 def _export(shape: Any, path: Path, names: tuple[str, ...], label: str) -> Path:
+    # build/<slug>/ exists only once the Part has been checked; `just stl` may come first.
+    path.parent.mkdir(parents=True, exist_ok=True)
     tried: list[str] = []
     for name in names:
         for description, fn in _candidates(name, shape):
