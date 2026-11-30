@@ -7,7 +7,7 @@ export async function fetchListing() {
   return response.json();
 }
 
-/** Show a gate result ("PASS", "not checked", ...) on a badge element; its CSS class follows the result. */
+/** Show a Part's Verdict, or "not checked" / "report unreadable", on a badge element; its CSS class follows it. */
 export function showGate(badge, gate) {
   badge.textContent = gate.toUpperCase();
   badge.className = `badge ${gate.replace(/\s+/g, "-")}`;

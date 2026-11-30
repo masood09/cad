@@ -54,6 +54,11 @@ A **Part** whose **Check Gate** passed. Not a claim that its **Print File** will
 well — the **Check Gate** cannot make that claim.
 _Avoid_: valid, good, done
 
+**Verdict**:
+The outcome of one **Check Gate** run: PASS, FAIL or INCONCLUSIVE. Only PASS makes a **Part**
+**Print-ready**, and INCONCLUSIVE is never a pass. A **Report** carries exactly one.
+_Avoid_: result, status, outcome
+
 **Report**:
 What one **Check Gate** run produces: measured values, pass or fail per check, and which
 checks were deliberately not run.

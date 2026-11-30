@@ -93,7 +93,7 @@ def gate_one(slug: str, config: GateConfig) -> int:
         except Exception as exc:  # noqa: BLE001 — a Preview is never evidence, so it never fails a check
             preview_warning = (
                 f"Preview mesh not written ({type(exc).__name__}: {exc}). "
-                f"The Preview is never evidence; the gate result does not depend on it"
+                f"The Preview is never evidence; the Verdict does not depend on it"
             )
 
     if spec is None:

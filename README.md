@@ -32,7 +32,7 @@ just check <slug>         # the gate: Report + STEP + 7 Named Views. exit 0 = Pr
 just check-all            # every Part in parts/
 just print-file <slug>    # the Print File (3MF). Yours to run, not the Model's
 just stl <slug>           # opt-in STL for a non-Bambu slicer
-just view                 # every Part's gate result + its shaded Preview on a plate grid, on localhost. Never evidence
+just view                 # every Part's Verdict + its shaded Preview on a plate grid, on localhost. Never evidence
 just probe                # what this build123d build actually exposes
 just clean <slug>         # throw away build/<slug>/ — Regenerate instead of editing it
 ```

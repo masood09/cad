@@ -551,7 +551,7 @@ fi
 # --- 14. `cadgate view --no-serve`: the Part listing the Preview page reads ---------------
 # Five Parts: one passing, one failing, one never checked, one whose Part script is broken, and one
 # whose Report is unreadable. The listing
-# must name every one, carry its last gate result, and say whether a Preview mesh exists.
+# must name every one, carry its last Verdict, and say whether a Preview mesh exists.
 for slug in t-listing-pass t-listing-fail t-listing-never t-listing-broken t-listing-garbled; do
   mkdir -p parts/$slug
   cat > parts/$slug/spec.toml <<EOF
@@ -598,7 +598,7 @@ if [ "$code" = 0 ] \
    && [ -f build/_vendor/three-0.170.0/examples/jsm/loaders/GLTFLoader.js ] \
    && [ -f build/_vendor/three-0.170.0/examples/jsm/controls/OrbitControls.js ] \
    && ! grep -qE '(src|href)="https?:|from "https?:|"https?://' build/index.html build/part.html; then
-  echo 'ok    t-listing          listing: every Part, its gate result, Preview presence and envelope; three.js committed'; pass=$((pass+1))
+  echo 'ok    t-listing          listing: every Part, its Verdict, Preview presence and envelope; three.js committed'; pass=$((pass+1))
 else
   echo 'WRONG t-listing exit='"$code"; jq -c '.parts[] | select(.slug | startswith("t-listing"))' "$listing"; tail -6 /tmp/t28.log; fail=$((fail+1))
 fi

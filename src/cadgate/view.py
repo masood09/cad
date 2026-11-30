@@ -30,7 +30,7 @@ REPORT_UNREADABLE = "report unreadable"
 
 
 def _last_gate(slug: str) -> str:
-    """The gate result of this Part's last Report, or "not checked" if it has none."""
+    """The Verdict in this Part's last Report, or "not checked" if it has none."""
     report = report_path(slug)
     if not report.is_file():
         return NEVER_CHECKED
@@ -43,7 +43,7 @@ def _last_gate(slug: str) -> str:
 
 
 def build_listing(config: GateConfig) -> dict:
-    """Per Part: Slug, last gate result, whether a Preview exists and where, and the Build Envelope."""
+    """Per Part: Slug, last Verdict, whether a Preview exists and where, and the Build Envelope."""
     envelope = list(config.target.build_envelope_mm)
     parts = []
     for slug in all_slugs():

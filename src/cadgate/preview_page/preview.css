@@ -47,7 +47,7 @@ ul.parts li {
 .badge.INCONCLUSIVE { background: var(--inconclusive); }
 .muted { color: var(--muted); font-size: 0.9rem; }
 
-/* Part page: the gate result sits above the Preview so it is never out of sight. */
+/* Part page: the Verdict sits above the Preview so it is never out of sight. */
 body.part { display: flex; flex-direction: column; height: 100vh; }
 .gate-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .gate-bar .badge { font-size: 1.1rem; padding: 4px 12px; }
