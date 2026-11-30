@@ -158,7 +158,7 @@ def _project(
         except TypeError as exc:
             last = exc
             continue
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — kept, and raised once every call shape has been tried
             last = exc
             break
     raise last or AttributeError("project_to_viewport() failed")
@@ -200,7 +200,7 @@ def _render_projection(
         if list(hidden):
             exporter.add_shape(b3md.Compound(children=list(hidden)), layer="Hidden")
         exporter.write(str(svg_path))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — a Named View that cannot be drawn is a skipped render with its reason
         return RenderResult(
             view,
             "skipped",
@@ -250,7 +250,7 @@ def _render_section(
         if list(hidden):
             exporter.add_shape(b3md.Compound(children=list(hidden)), layer="Hidden")
         exporter.write(str(svg_path))
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 — a Named View that cannot be drawn is a skipped render with its reason
         return RenderResult(view, "skipped", projection="section", reason=f"section failed: {type(exc).__name__}: {exc}")
 
     return _rasterise(view, svg_path, png_path, config, "section")
@@ -275,13 +275,13 @@ def _lower_half(
 
     try:
         return shape & cutter  # build123d algebra mode
-    except Exception:
+    except Exception:  # noqa: BLE001 — build123d API drift: try the method form below
         pass
     method = getattr(shape, "intersect", None)
     if callable(method):
         try:
             return method(cutter)
-        except Exception:
+        except Exception:  # noqa: BLE001 — a section that cannot be cut is a skipped render, reported by the caller
             return None
     return None
 

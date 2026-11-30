@@ -16,3 +16,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/cadgate"]
+
+[tool.ruff.lint]
+# ruff's defaults, plus blind excepts: every broad `except Exception` says why it must not fail the
+# run (CODING_STANDARDS.md), as `# noqa: BLE001 — <why>`.
+extend-select = ["BLE"]

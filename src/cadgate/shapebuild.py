@@ -138,7 +138,7 @@ def _apply_rotation(shape: Any, rotation_deg: tuple[float, float, float]) -> tup
     if rot is not None:
         try:
             return rot(rx, ry, rz) * shape, True, None
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — the Report says the Part was measured unrotated, and why
             return shape, False, f"build123d.Rot failed, measuring unrotated: {exc}"
 
     # Older/other spellings, kept as fallbacks.
@@ -146,14 +146,14 @@ def _apply_rotation(shape: Any, rotation_deg: tuple[float, float, float]) -> tup
     if callable(rotated):
         try:
             return rotated(shape, (rx, ry, rz)), True, None
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — the Report says the Part was measured unrotated, and why
             return shape, False, f"build123d.rotated failed, measuring unrotated: {exc}"
 
     method = getattr(shape, "rotated", None)
     if callable(method):
         try:
             return method((rx, ry, rz)), True, None
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — the Report says the Part was measured unrotated, and why
             return shape, False, f"Shape.rotated failed, measuring unrotated: {exc}"
 
     wrapped = getattr(shape, "wrapped", None)
@@ -165,7 +165,7 @@ def _apply_rotation(shape: Any, rotation_deg: tuple[float, float, float]) -> tup
             wrapped.Rotate(gp_Pnt(0, 0, 0), gp_Vec(1, 0, 0), rx)
             wrapped.Rotate(gp_Pnt(0, 0, 0), gp_Vec(0, 1, 0), ry)
             return shape, True, None
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 — the Report says the Part was measured unrotated, and why
             return shape, False, f"OCP rotate failed, measuring unrotated: {exc}"
 
     return shape, False, "no rotation API found on this build123d version; measuring unrotated"
@@ -176,7 +176,7 @@ def _solids(shape: Any) -> list[Any]:
     if callable(solids):
         try:
             return list(solids())
-        except Exception:
+        except Exception:  # noqa: BLE001 — build123d API drift: ask another way below
             pass
     if hasattr(shape, "wrapped") and type(shape).__name__ in ("Solid",):
         return [shape]

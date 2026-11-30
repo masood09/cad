@@ -74,7 +74,7 @@ def _export(shape: Any, path: Path, names: tuple[str, ...], label: str) -> Path:
                     fn(*args)
                 except TypeError:
                     continue
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 — recorded in `tried`; the next exporter candidate gets its turn
                     tried.append(f"{description}{args}: {type(exc).__name__}: {exc}")
                     break
                 else:

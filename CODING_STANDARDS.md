@@ -18,7 +18,8 @@ runs both.
 
 - Nothing about the **Preview** or the **Part listing** can move a **Verdict** or an exit code. A
   failure there is a Report warning or a stderr note, caught broadly.
-- A broad `except Exception` carries `# noqa: BLE001 — <why it must not fail the run>`.
+- A broad `except Exception` carries `# noqa: BLE001 — <why it must not fail the run>`. ruff refuses
+  one without the marker; you judge whether the reason is true.
 - Printer numbers come only from `gate.toml` (ADR 0002); page and Python code take them from the
   config or the Part listing.
 - Paths under `parts/` and `build/` come from `src/cadgate/paths.py`, and anything that deletes takes
